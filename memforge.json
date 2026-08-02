@@ -1,0 +1,24 @@
+{
+  "$schema": "https://memforge.ai/schema.json",
+  "name": "DiscFoundry",
+  "project": "discfoundry",
+  "scope": "global",
+  "embedding": {
+    "provider": "openai",
+    "model": "text-embedding-3-small",
+    "dimensions": 1536
+  },
+  "storage": {
+    "type": "postgres"
+  },
+  "categories": [
+    "architecture",
+    "conventions",
+    "decisions",
+    "bugs",
+    "performance",
+    "security",
+    "testing",
+    "deployment"
+  ]
+}

@@ -1,0 +1,51 @@
+[project]
+name = "discfoundry"
+version = "0.1.0"
+description = "Automated optical media ripping, verification, metadata identification, transcoding, and publishing"
+readme = "README.md"
+license = "MPL-2.0"
+license-files = ["LICENSE.md", "THIRD_PARTY_NOTICES.md"]
+authors = [
+    { name = "ValenForge", email = "discfoundry@valenforge.dev" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "imagehash>=4.3.2",
+    "jinja2>=3.1.6",
+    "pillow>=12.3.0",
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.14.2",
+    "pyudev>=0.24.4",
+    "pyyaml>=6.0.3",
+    "requests>=2.34.2",
+    "rich>=15.0.0",
+    "typer>=0.26.8",
+    "uvicorn>=0.34.2",
+    "starlette>=0.41.3",
+    "sqlalchemy>=2.0.41",
+    "aiosqlite>=0.21.0",
+    "psycopg[binary]>=3.2.6",
+    "fastapi>=0.139.2",
+    "httpx>=0.28.1",
+    "websockets>=15.0",
+]
+
+[project.scripts]
+discfoundry = "discfoundry.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.11.26,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.39.9",
+    "pre-commit>=4.6.0",
+    "pytest>=9.1.1",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.15.20",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+addopts = ["--cov=src/discfoundry", "--cov-report=term-missing", "--cov-fail-under=40"]

@@ -1,0 +1,1122 @@
+{% extends "base.html" %}
+{% block title %}Settings - DiscFoundry{% endblock %}
+{% block nav_settings %}active{% endblock %}
+
+{% block content %}
+<div class="settings-heading">
+  <div>
+    <p class="eyebrow">Control center</p>
+    <h1>Settings</h1>
+    <p class="settings-subtitle">Tune the pipeline, integrations, and services that power DiscFoundry.</p>
+  </div>
+  <button id="save-btn" class="btn btn-primary" onclick="saveSettings()">Save Changes</button>
+</div>
+
+<form id="settings-form">
+  <div class="settings-layout">
+    <aside class="settings-sidebar" aria-label="Settings categories">
+      <p class="sidebar-label">Configuration</p>
+       <button class="settings-nav active" type="button" data-panel="system">
+         <span class="nav-mark">01</span><span><strong>System</strong><small>Storage and web UI</small></span>
+       </button>
+       <button class="settings-nav" type="button" data-panel="media">
+         <span class="nav-mark">02</span><span><strong>Media Pipeline</strong><small>Disc and encoding</small></span>
+       </button>
+       <button class="settings-nav" type="button" data-panel="integrations">
+         <span class="nav-mark">03</span><span><strong>Integrations</strong><small>External services</small></span>
+       </button>
+       <button class="settings-nav" type="button" data-panel="intelligence">
+        <span class="nav-mark">04</span><span><strong>Intelligence</strong><small>LLM behavior</small></span>
+      </button>
+     </aside>
+
+    <div class="settings-content">
+       <section class="settings-panel" data-panel-content="media">
+         <div class="panel-intro"><p class="eyebrow">02 / Media Pipeline</p><h2>How discs become media</h2><p>Configure scanning thresholds and transcoding defaults for every title.</p></div>
+         <div class="settings-grid">
+           <div class="settings-column media-left-column">
+              <div class="settings-card makemkv-card">
+             <div class="section-title"><span class="section-index">A</span><div><h3>MakeMKV</h3><p>Disc scanning and ripping</p></div></div>
+             <div class="field-stack">
+                <label class="form-field" title="Maximum time allowed for MakeMKV to scan the disc and enumerate its titles before the scan is considered failed."><span>Scan timeout</span><div class="input-with-unit"><input type="number" name="makemkv_scan_timeout_minutes" class="form-input" min="1"><em>minutes</em></div></label>
+                <label class="form-field" title="Maximum time allowed for MakeMKV to rip one selected title before the operation is considered failed."><span>Title timeout</span><div class="input-with-unit"><input type="number" name="makemkv_title_timeout_minutes" class="form-input" min="1"><em>minutes</em></div></label>
+                <label class="form-field" title="Number of automatic retries after a failed title rip. The initial attempt is not counted as a retry."><span>Automatic rip retries</span><input type="number" name="makemkv_rip_retries" class="form-input" min="0" max="5"><small>Set to 0 to disable automatic retries.</small></label>
+                 <label class="form-field"><span>MakeMKV Key</span><div class="key-action makemkv-key-action"><div class="secret-input"><input type="password" name="makemkv_key" class="form-input" placeholder="T-..."><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div><button type="button" class="btn btn-sm" onclick="refreshMakemkvKey(this)">Refresh key</button></div><small>Stored in ~/.MakeMKV/settings.conf. Refresh fetches the current official beta key.</small></label>
+               <label class="form-field"><span>Disc key database</span><div class="keydb-action"><button type="button" class="btn btn-sm" onclick="refreshMakemkvKeydb(this)">Refresh KEYDB.cfg</button><span id="keydb-updated-at" class="keydb-updated-at missing">Not found</span></div><small>Downloads the latest KEYDB.cfg into ~/.MakeMKV for disc decryption support.</small></label>
+             </div>
+           </div>
+               <div class="settings-side-stack disc-selection-stack">
+              <div class="settings-card">
+                <div class="section-title"><span class="section-index">D</span><div><h3>Disc Selection &amp; Deduplication</h3><p>Choose titles and avoid duplicate content</p></div></div>
+               <div class="field-stack">
+                 <label class="form-field" title="Choose whether automatic ripping processes every qualifying title or only the longest main feature."><span>Title selection</span><select name="title_selection_policy" class="form-input"><option value="all">All qualifying titles</option><option value="main">Main feature only</option></select></label>
+                 <label class="form-field" title="Titles shorter than this duration are excluded from automatic ripping."><span>Minimum title length</span><div class="input-with-unit"><input type="number" name="makemkv_minlength" class="form-input" min="0"><em>seconds</em></div></label>
+                 <div class="form-field toggle-field" title="Disable duplicate detection if the disc contains titles that should all be retained."><div class="toggle-row"><span>Duplicate detection</span><label class="switch"><input type="checkbox" name="dedupe_enabled"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Duplicate detection</span></label></div></div>
+                <label class="form-field" title="Perceptual hash distance used to identify visually similar media. Lower values are stricter; 5 is the built-in default.">
+                 <span>Similarity threshold <output id="dedupe-threshold-value">5</output></span>
+                 <input type="range" name="dedupe_threshold" class="form-input dedupe-threshold-slider" min="0" max="64" step="1" value="5">
+                 <small class="field-help">Overrides the built-in threshold. Lower values reduce false positives.</small>
+               </label>
+              </div>
+             </div>
+              <div class="settings-card">
+                <div class="section-title"><span class="section-index">E</span><div><h3>Identification</h3><p>Automatic confidence policy</p></div></div>
+                <div class="field-stack">
+                  <label class="form-field" title="Controls how widely episode matching searches and how much runtime variance it permits. This changes candidate discovery, not the confidence thresholds below.">
+                    <span>Matching aggressiveness</span>
+                    <select name="identification_aggressiveness" class="form-input">
+                      <option value="conservative">Conservative</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="aggressive">Aggressive</option>
+                    </select>
+                    <small class="field-help">Conservative reduces false positives. Aggressive finds more candidates but increases review risk.</small>
+                  </label>
+                  <label class="form-field" title="Minimum confidence required to accept show or movie metadata automatically. Higher values require more certainty and may send more titles to review.">
+                   <span>Metadata auto-accept <output id="metadata-threshold-value">0.95</output></span>
+                   <input type="range" name="metadata_auto_accept_threshold" class="form-input identification-threshold-slider" min="0.50" max="1.00" step="0.01" value="0.95">
+                   <small class="field-help">Recommended: 0.95.</small>
+                 </label>
+                 <label class="form-field" title="Minimum confidence required to accept season and episode assignments automatically. Higher values reduce the risk of incorrect episode numbering.">
+                   <span>Episode auto-accept <output id="episode-threshold-value">0.97</output></span>
+                   <input type="range" name="episode_auto_accept_threshold" class="form-input identification-threshold-slider" min="0.50" max="1.00" step="0.01" value="0.97">
+                   <small class="field-help">Recommended: 0.97.</small>
+                 </label>
+                 <label class="form-field" title="Minimum confidence required for an LLM-ranked metadata recommendation to be used. The LLM can only select from provider candidates supplied by DiscFoundry.">
+                   <span>LLM recommendation <output id="llm-threshold-value">0.75</output></span>
+                   <input type="range" name="llm_recommendation_threshold" class="form-input identification-threshold-slider" min="0.50" max="1.00" step="0.01" value="0.75">
+                   <small class="field-help">Only applies when LLM advisory metadata ranking is enabled.</small>
+                 </label>
+              </div>
+            </div>
+            </div>
+           </div>
+            <div class="settings-column media-right-column">
+              <div class="settings-card handbrake-card">
+                <div class="section-title"><span class="section-index">C</span><div><h3>HandBrake</h3><p>Transcoding defaults</p></div></div>
+               <div class="handbrake-tabs" role="tablist" aria-label="HandBrake source profiles"><button type="button" class="handbrake-tab active" data-handbrake-tab="dvd" role="tab">DVD</button><button type="button" class="handbrake-tab" data-handbrake-tab="bluray" role="tab">Blu-ray</button><button type="button" class="handbrake-tab" data-handbrake-tab="uhd" role="tab">UHD Blu-ray</button></div>
+               {% for profile, label in [('dvd', 'DVD'), ('bluray', 'Blu-ray'), ('uhd', 'UHD Blu-ray')] %}
+               <div class="handbrake-profile{% if profile == 'dvd' %} active{% endif %}" data-handbrake-profile="{{ profile }}" role="tabpanel">
+                 <small class="field-help">Settings used for {{ label }} sources detected from the input video dimensions.</small>
+                 <div class="field-stack">
+                  <label class="form-field" title="HandBrake encoder speed preset."><span>Encoder preset</span><input type="text" name="handbrake_{{ profile }}_preset" class="form-input" placeholder="slow"></label>
+                  <label class="form-field" title="Constant quality value passed to HandBrake."><span>Quality</span><input type="number" name="handbrake_{{ profile }}_quality" class="form-input" min="0" max="51"></label>
+                  <label class="form-field" title="Video codec used for this source profile."><span>Encoder</span><select name="handbrake_{{ profile }}_encoder" class="form-input"><option value="x265_10bit">x265 10-bit</option><option value="x265">x265</option><option value="x264">x264</option><option value="nvenc_h265">NVENC H.265</option><option value="nvenc_h264">NVENC H.264</option><option value="qsv_h265">QSV H.265</option><option value="qsv_h264">QSV H.264</option></select></label>
+                  <label class="form-field" title="Maximum CPU cores HandBrake may use for this source profile."><span>CPU cores <output id="handbrake-{{ profile }}-cpu-cores-value">All</output></span><input type="range" name="handbrake_{{ profile }}_cpu_cores" class="form-input cpu-core-slider" min="1" max="64" step="1"><small class="field-help">Maximum uses all available cores</small></label>
+                   <label class="form-field" title="Keep chapter markers in the transcoded file for Jellyfin navigation."><span>Chapter markers</span><select name="handbrake_{{ profile }}_preserve_chapters" class="form-input"><option value="true">Preserve</option><option value="false">Do not preserve</option></select></label><label class="form-field" title="When enabled, fail a transcode if the output contains fewer chapter markers than the input."><span>Missing chapter markers</span><select name="handbrake_{{ profile }}_fail_on_missing_chapters" class="form-input"><option value="true">Fail transcode</option><option value="false">Allow transcode</option></select></label>
+                  <label class="form-field" title="Choose which subtitle tracks HandBrake includes in the output."><span>Subtitle tracks</span><select name="handbrake_{{ profile }}_subtitle_mode" class="form-input"><option value="all">All tracks</option><option value="forced">Forced tracks only</option><option value="none">None</option></select></label>
+                  <label class="form-field" title="Choose whether the first selected subtitle track is marked as the default."><span>Default subtitle</span><select name="handbrake_{{ profile }}_subtitle_default" class="form-input"><option value="none">None</option><option value="first">First selected track</option></select></label>
+                  <label class="form-field" title="Optional comma-separated ISO 639-2 language codes, for example eng,jpn."><span>Subtitle languages</span><input type="text" name="handbrake_{{ profile }}_subtitle_languages" class="form-input" placeholder="eng,jpn"><small>Leave blank for all languages.</small></label>
+                </div>
+               </div>
+               {% endfor %}
+                <label class="form-field transcode-concurrency-field" title="Maximum number of HandBrake jobs allowed to encode at the same time."><span>Concurrent transcodes</span><input type="number" name="transcode_max_concurrent" class="form-input" min="1" max="16"><small class="field-help">Jobs beyond this limit wait in the queue. Default: 1.</small></label>
+             </div>
+              <div class="settings-card media-verification-card">
+               <div class="section-title"><span class="section-index">B</span><div><h3>Media Verification</h3><p>Validate ripped files before identification</p></div></div>
+                <div class="field-stack">
+                  <div class="form-field toggle-field" title="Automatically inspect each ripped title with ffprobe before metadata identification and transcoding."><div class="toggle-row"><span>Automatic verification</span><label class="switch"><input type="checkbox" name="verification_auto"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Automatic verification</span></label></div><small>Recommended. Invalid or incomplete files are stopped before downstream processing.</small></div>
+                  <div class="form-field toggle-field" title="Compute an MD5 checksum while verifying each ripped file. This reads the entire file again and can increase disk I/O."><div class="toggle-row"><span>MD5 checksums</span><label class="switch"><input type="checkbox" name="verification_hash"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">MD5 checksums</span></label></div><small>Optional integrity evidence; disabled by default to avoid an additional full-file read.</small></div>
+            </div>
+             </div>
+          </div>
+         </div>
+       </section>
+
+      <section class="settings-panel" data-panel-content="integrations">
+          <div class="panel-intro"><p class="eyebrow">03 / Integrations</p><h2>Connect your media stack</h2><p>Configure the external services DiscFoundry uses.</p></div>
+         <div class="settings-grid">
+            <div class="settings-card">
+            <div class="section-title"><span class="section-index">A</span><div><h3>Metadata Services</h3><p>Keys used to identify media</p></div></div>
+            <div class="field-stack compact-fields">
+               <label class="form-field"><span>TMDB API key</span><div class="secret-input"><input type="password" name="tmdb_api_key" class="form-input" placeholder="v3 API key"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div></label>
+                <label class="form-field"><span>TVDB v4 API key</span><div class="secret-input"><input type="password" name="tvdb_api_key" class="form-input" placeholder="v4 API key"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div><small>Use the v4 API key issued by TVDB. DiscFoundry exchanges it for a short-lived v4 JWT automatically.</small></label>
+                <label class="form-field"><span>TVDB subscriber PIN</span><div class="secret-input"><input type="password" name="tvdb_pin" class="form-input" placeholder="Optional PIN"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div><small>Only required if your TVDB subscription uses a subscriber PIN.</small></label>
+                 <label class="form-field"><span>OMDb API key</span><div class="secret-input"><input type="password" name="omdb_api_key" class="form-input" placeholder="API key"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div><small>Used as a title/year fallback before resolving the result through TMDB.</small></label>
+                 <label class="form-field"><span>OpenSubtitles API token</span><div class="secret-input"><input type="password" name="opensubtitles_api_token" class="form-input" placeholder="API token"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div><small>Used as optional subtitle evidence for narrowed episode identification.</small></label>
+                <div class="key-action"><button id="metadata-test-button" type="button" class="btn btn-sm" onclick="testMetadataConnections()">Test metadata services</button><span id="metadata-services-status" class="llm-test-status" role="status" aria-live="polite"></span></div>
+             </div>
+           </div>
+           <div class="settings-card">
+             <div class="section-title"><span class="section-index">B</span><div><h3>Jellyfin</h3><p>Publish and refresh your library</p></div></div>
+            <div class="field-stack">
+               <label class="form-field"><span>Server URL</span><input type="text" name="jellyfin_url" class="form-input" placeholder="http://localhost:8096"></label>
+                 <label class="form-field"><span>API key</span><div class="secret-input"><input type="password" name="jellyfin_api_key" class="form-input" placeholder="API key"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div></label>
+                <div class="key-action"><button id="jellyfin-health-button" type="button" class="btn btn-sm" onclick="checkJellyfinHealth()">Run health check</button></div>
+                <div id="jellyfin-health" class="jellyfin-health" role="status" aria-live="polite"></div>
+             </div>
+          </div>
+         </div>
+       </section>
+
+        <section class="settings-panel active" data-panel-content="system">
+           <div class="panel-intro"><p class="eyebrow">01 / System</p><h2>Runtime and storage</h2><p>Set where DiscFoundry runs and how it stores operational data.</p></div>
+          <div class="settings-grid system-settings-grid">
+           <div class="settings-column system-left-column">
+            <div class="settings-card">
+             <div class="section-title"><span class="section-index">A</span><div><h3>Web UI</h3><p>Dashboard listener</p></div></div>
+                <div class="field-stack"><label class="form-field{% if containerized %} container-managed-field{% endif %}"{% if containerized %} data-tooltip="Managed by container settings"{% endif %}><span>Host</span><input type="text" name="web_host" class="form-input" placeholder="0.0.0.0"{% if containerized %} disabled title="Managed by container settings"{% endif %}></label><label class="form-field{% if containerized %} container-managed-field{% endif %}"{% if containerized %} data-tooltip="Managed by container settings"{% endif %}><span>Port</span><input type="number" name="web_port" class="form-input" min="1" max="65535"{% if containerized %} disabled title="Managed by container settings"{% endif %}></label><label class="form-field"><span>Theme</span><div class="theme-import-row"><select name="ui_theme" class="form-input">{% for theme in available_themes().values() %}<option value="{{ theme.id }}">{{ theme.name }}</option>{% endfor %}<option value="system">System default</option></select><button type="button" class="btn btn-sm" onclick="document.getElementById('theme-import-input').click()">Import YAML</button><input id="theme-import-input" type="file" accept=".yaml,.yml,text/yaml" hidden onchange="importTheme(event)"></div><small>Theme files define the complete color palette. Import a YAML file to add it to the list without restarting DiscFoundry.</small></label></div>
+            </div>
+             <div class="settings-card publishing-card">
+               <div class="section-title"><span class="section-index">C</span><div><h3>Publishing Storage</h3><p>Filesystem destinations for published media</p></div></div>
+               <div class="field-stack">
+                   <label class="form-field"><span>Movies destination</span><div class="path-input"><input type="text" name="jellyfin_movies_path" class="form-input" placeholder="/mnt/nas/media/Movies"><button type="button" class="path-browse" onclick="openFilesystemBrowser('jellyfin_movies_path')" aria-label="Browse for movies destination" title="Browse directories"><img src="/static/folder.svg" alt=""></button></div><small>Mounted local path visible to Jellyfin's movie library.</small></label>
+                   <label class="form-field"><span>Shows destination</span><div class="path-input"><input type="text" name="jellyfin_shows_path" class="form-input" placeholder="/mnt/nas/media/TV Shows"><button type="button" class="path-browse" onclick="openFilesystemBrowser('jellyfin_shows_path')" aria-label="Browse for shows destination" title="Browse directories"><img src="/static/folder.svg" alt=""></button></div><small>Mounted local path visible to Jellyfin's TV library.</small></label>
+                </div>
+              </div>
+             <div class="settings-card settings-card-wide reset-card">
+                <div class="section-title"><span class="section-index">E</span><div><h3>Database history</h3><p>Start over without changing configuration or files</p></div></div>
+               <p class="reset-warning">This removes sessions, titles, events, rip attempts, metadata, and job history from the database. Ripped media, logs, and settings are not deleted.</p>
+               <button type="button" class="btn btn-danger" onclick="openResetModal()">Reset Database History</button>
+             </div>
+            </div>
+            <div class="settings-column system-right-column">
+             <div class="settings-card">
+              <div class="database-card-header">
+                <div class="section-title"><span class="section-index">B</span><div><h3>Database</h3><p>Choose where DiscFoundry stores its operational data.</p></div></div>
+               <div class="database-active" aria-live="polite"><span>Active backend</span><strong id="database-active-name">Loading...</strong></div>
+             </div>
+             <div class="database-toggle-row">
+               <div><strong>Use PostgreSQL</strong><p>When off, DiscFoundry uses its local SQLite database.</p></div>
+               <label class="switch" title="Enable PostgreSQL configuration">
+                 <input id="postgres-enabled" type="checkbox" onchange="togglePostgres()">
+                 <span class="switch-track"><span class="switch-thumb"></span></span>
+                 <span class="sr-only">Use PostgreSQL</span>
+               </label>
+             </div>
+             <fieldset id="postgres-fields" class="postgres-fields" disabled>
+               <legend>PostgreSQL connection</legend>
+               <div class="settings-grid field-grid">
+                 <label class="form-field"><span>Host / IP address</span><input id="postgres-host" type="text" class="form-input" placeholder="192.168.1.20"></label>
+                 <label class="form-field"><span>Port</span><input id="postgres-port" type="number" class="form-input" min="1" max="65535" value="5432"></label>
+                 <label class="form-field"><span>Super admin username</span><input id="postgres-username" type="text" class="form-input" autocomplete="username" placeholder="postgres"><small>Used to create or connect to the DiscFoundry database.</small></label>
+                   <label class="form-field"><span>Super admin password</span><div class="secret-input"><input id="postgres-password" type="password" class="form-input" autocomplete="current-password"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div><small>Used only during database setup.</small></label>
+                 <label class="form-field"><span>Database name</span><input id="postgres-database" type="text" class="form-input" value="discfoundry"></label>
+                 <div class="database-connect-action"><button type="button" class="btn btn-primary" id="postgres-connect-btn" onclick="configurePostgres()" disabled>Connect</button></div>
+               </div>
+               <label class="migration-option"><input id="postgres-migrate" type="checkbox" checked> <span>Migrate existing SQLite data</span></label>
+             </fieldset>
+             <p id="postgres-status" class="model-status"></p>
+            </div>
+            <div class="settings-card notifications-card">
+              <div class="database-card-header">
+                <div class="section-title"><span class="section-index">D</span><div><h3>Notifications</h3><p>Desktop alerts for pipeline activity</p></div></div>
+                <label class="switch" title="Enable desktop notifications">
+                  <input type="checkbox" name="notifications_enabled">
+                 <span class="switch-track"><span class="switch-thumb"></span></span>
+                 <span class="sr-only">Enable desktop notifications</span>
+               </label>
+             </div>
+              <p class="field-help">Uses notify-send and the selected event categories.</p>
+              <div class="notification-options">
+                <div class="notification-section">
+                  <div class="notification-section-header"><strong>Sessions</strong><label class="switch" title="Enable session notifications"><input type="checkbox" name="notifications_session"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Enable session notifications</span></label></div>
+                  <div class="notification-phases"><label><input type="checkbox" name="notifications_session_start"> Start</label><label><input type="checkbox" name="notifications_session_complete"> Complete</label></div>
+                </div>
+                <div class="notification-section">
+                  <div class="notification-section-header"><strong>Ripping</strong><label class="switch" title="Enable ripping notifications"><input type="checkbox" name="notifications_ripping"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Enable ripping notifications</span></label></div>
+                  <div class="notification-phases"><label><input type="checkbox" name="notifications_ripping_start"> Start</label><label><input type="checkbox" name="notifications_ripping_complete"> Complete</label></div>
+                </div>
+                <div class="notification-section">
+                  <div class="notification-section-header"><strong>Transcoding</strong><label class="switch" title="Enable transcoding notifications"><input type="checkbox" name="notifications_transcoding"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Enable transcoding notifications</span></label></div>
+                  <div class="notification-phases"><label><input type="checkbox" name="notifications_transcoding_start"> Start</label><label><input type="checkbox" name="notifications_transcoding_complete"> Complete</label></div>
+                </div>
+                <div class="notification-section">
+                  <div class="notification-section-header"><strong>Publishing</strong><label class="switch" title="Enable publishing notifications"><input type="checkbox" name="notifications_publishing"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Enable publishing notifications</span></label></div>
+                  <div class="notification-phases"><label><input type="checkbox" name="notifications_publishing_start"> Start</label><label><input type="checkbox" name="notifications_publishing_complete"> Complete</label></div>
+                 </div>
+               </div>
+              </div>
+            </div>
+           </div>
+        </section>
+
+      <section class="settings-panel" data-panel-content="intelligence">
+        <div class="panel-intro"><p class="eyebrow">04 / Intelligence</p><h2>Advisory AI</h2><p>LLM features are advisory only and never control the core ripping pipeline.</p></div>
+        <div class="settings-card settings-card-wide">
+           <div class="section-title"><span class="section-index">A</span><div><h3>Provider</h3><p>OpenAI-compatible connection</p></div></div>
+          <div class="settings-grid field-grid">
+              <div class="form-field"><span>Enable LLM</span><div class="llm-toggle-row"><label class="switch" title="Enable advisory LLM features"><input type="checkbox" name="llm_enabled" onchange="updateLlmControls()"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Enable LLM</span></label><button type="button" class="btn btn-sm llm-test-btn" onclick="testLlmConnection()">Test connection</button><span id="llm-test-status" class="llm-test-status" role="status" aria-live="polite"></span></div></div>
+             <label class="form-field llm-dependent-control"><span>Base URL</span><input type="text" name="llm_base_url" class="form-input" placeholder="http://localhost:8080/v1"></label>
+               <label class="form-field llm-dependent-control"><span>API key</span><div class="secret-input"><input type="password" name="llm_api_key" class="form-input" placeholder="not-needed"><button type="button" class="secret-toggle" onclick="toggleSecret(this)" aria-label="Show secret" title="Show secret"><img src="/static/eye.svg" alt=""></button></div></label>
+             <label class="form-field llm-dependent-control"><span>Timeout (seconds)</span><input type="number" name="llm_timeout_seconds" class="form-input" min="1" max="600"></label>
+           </div>
+        </div>
+         <div class="settings-card settings-card-wide profiles-card llm-dependent-card">
+          <div class="section-title"><span class="section-index">B</span><div><h3>Model profiles</h3><p>Choose a served model for each advisory workload</p></div><button type="button" class="btn btn-sm model-refresh" onclick="loadModels()">Refresh models</button></div>
+         <p id="llm-model-status" class="model-status">Connect to the provider to load available models.</p>
+          <div class="settings-grid field-grid"><label class="form-field" title="Used for structured media reasoning, episode assignment, metadata ranking, retry recommendations, and other advisory pipeline decisions."><span>Reasoning advisor</span><select name="llm_profile_reasoning_advisor" data-capability="chat" class="form-input model-select"><option value="">Select a model</option></select></label><label class="form-field" title="Used for interactive assistant conversations and answering user questions about DiscFoundry sessions and operations."><span>Assistant chat</span><select name="llm_profile_assistant_chat" data-capability="chat" class="form-input model-select"><option value="">Select a model</option></select></label><label class="form-field" title="Used for reading text and visual details from disc or media artwork during optional poster and image-based identification."><span>Vision OCR</span><select name="llm_profile_vision_ocr" data-capability="vision" class="form-input model-select"><option value="">Select a model</option></select></label><label class="form-field" title="Used to convert text into vector representations for similarity search and related advisory features. The selected model must support embeddings."><span>Embedding model</span><select name="llm_profile_embedding_model" data-capability="embedding" class="form-input model-select"><option value="">Select a model</option></select></label></div>
+         </div>
+         <div class="settings-card settings-card-wide llm-dependent-card">
+          <div class="section-title"><span class="section-index">C</span><div><h3>Model Tuning</h3><p>Request limits and untrusted-content handling</p></div></div>
+          <div class="settings-grid field-grid">
+            <label class="form-field" title="How many times DiscFoundry retries a failed LLM request before reporting it as unavailable. Set to 0 to disable retries."><span>Max retries</span><input type="number" name="llm_max_retries" class="form-input" min="0" max="10"></label>
+            <label class="form-field" title="Maximum number of LLM requests that can be processed simultaneously. Higher values improve throughput but use more provider and system resources."><span>Max concurrent requests</span><input type="number" name="llm_max_concurrent" class="form-input" min="1" max="32"></label>
+            <label class="form-field" title="Maximum number of requests allowed to wait for an available concurrency slot. Requests beyond this limit are rejected instead of queued."><span>Request queue size</span><input type="number" name="llm_request_queue_size" class="form-input" min="1" max="256"></label>
+            <label class="form-field" title="Maximum amount of prompt and conversation context, measured in tokens, sent to the model. Larger values preserve more context but consume more memory and model capacity."><span>Max context tokens</span><input type="number" name="llm_max_context_tokens" class="form-input" min="1024" max="131072"></label>
+             <div class="form-field toggle-field" title="Removes or marks untrusted disc, metadata, and external text before it is included in LLM prompts. Recommended for prompt-injection protection."><div class="toggle-row"><span>Sanitize untrusted text</span><label class="switch"><input type="checkbox" name="llm_sanitize_untrusted"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Sanitize untrusted text</span></label></div></div>
+             <div class="form-field toggle-field" title="Allows advisory LLM features to fetch remote content when a prompt requests it. Keep disabled unless remote fetching is explicitly needed."><div class="toggle-row"><span>Allow network fetch</span><label class="switch"><input type="checkbox" name="llm_allow_network_fetch"><span class="switch-track"><span class="switch-thumb"></span></span><span class="sr-only">Allow network fetch</span></label></div></div>
+           </div>
+          </div>
+        </div>
+       </section>
+    </div>
+  </div>
+</form>
+
+<div id="filesystem-modal" class="modal-backdrop" hidden>
+  <div class="filesystem-modal" role="dialog" aria-modal="true" aria-labelledby="filesystem-modal-title">
+    <div class="modal-header"><div><p class="eyebrow">Publishing storage</p><h2 id="filesystem-modal-title">Choose a directory</h2></div><button type="button" class="modal-close" onclick="closeFilesystemBrowser()" aria-label="Close">&times;</button></div>
+    <div class="filesystem-toolbar"><button type="button" class="btn btn-sm filesystem-up-button" onclick="browseFilesystem('..')" aria-label="Go up one directory" title="Go up one directory"><img src="/static/arrow-up.svg" alt=""></button><code id="filesystem-current-path"></code></div>
+    <div id="filesystem-entries" class="filesystem-entries" aria-live="polite"></div>
+    <div class="modal-actions"><button type="button" class="btn" onclick="closeFilesystemBrowser()">Cancel</button><button type="button" class="btn btn-primary" onclick="selectFilesystemDirectory()">Select this directory</button></div>
+  </div>
+</div>
+
+<div id="reset-modal" class="modal-backdrop" hidden>
+  <div class="reset-modal" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Destructive action</p><h2 id="reset-modal-title">Reset database history?</h2></div>
+      <button type="button" class="modal-close" onclick="closeResetModal()" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-copy">This permanently removes sessions, titles, events, rip attempts, metadata, and job history. Media files, logs, and settings will not be deleted.</p>
+    <label class="form-field"><span>Type RESET to continue</span><input id="reset-confirmation" type="text" class="form-input" autocomplete="off" spellcheck="false" placeholder="RESET"></label>
+    <div class="modal-actions"><button type="button" class="btn" onclick="closeResetModal()">Cancel</button><button id="reset-confirm-btn" type="button" class="btn btn-danger" disabled onclick="resetHistory()">Reset History</button></div>
+  </div>
+</div>
+
+<dialog id="unsaved-dialog" class="unsaved-dialog" aria-labelledby="unsaved-dialog-title">
+  <div class="modal-header">
+    <div><p class="eyebrow">Unsaved changes</p><h2 id="unsaved-dialog-title">Leave settings?</h2></div>
+    <button type="button" class="modal-close" onclick="closeUnsavedDialog('cancel')" aria-label="Close">&times;</button>
+  </div>
+  <p class="modal-copy">You have changes that have not been saved. Would you like to save them before leaving?</p>
+  <div class="modal-actions">
+    <button type="button" class="btn btn-danger" onclick="closeUnsavedDialog('discard')">Discard</button>
+    <button type="button" class="btn btn-primary" onclick="closeUnsavedDialog('save')">Save Changes</button>
+  </div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<style>
+   .cpu-core-slider, .dedupe-threshold-slider, .identification-threshold-slider { --slider-used: 100%; appearance: none; background: transparent; border: 0; height: 18px; padding: 0; }
+   .cpu-core-slider::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--cpu-used), var(--slider-track) var(--cpu-used), var(--slider-track) 100%); border: 1px solid var(--slider-border); border-radius: 999px; height: 8px; }
+   .cpu-core-slider::-moz-range-track { background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--cpu-used), var(--slider-track) var(--cpu-used), var(--slider-track) 100%); border: 1px solid var(--slider-border); border-radius: 999px; height: 8px; }
+   .cpu-core-slider::-webkit-slider-thumb { appearance: none; background: var(--slider-thumb); border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 10px var(--primary-shadow); cursor: pointer; height: 18px; margin-top: -6px; width: 18px; }
+    .cpu-core-slider::-moz-range-thumb { background: var(--slider-thumb); border: 2px solid var(--accent); box-shadow: 0 0 10px var(--primary-shadow); cursor: pointer; height: 14px; width: 14px; }
+   .dedupe-threshold-slider::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--slider-used), var(--slider-track) var(--slider-used), var(--slider-track) 100%); border: 1px solid var(--slider-border); border-radius: 999px; height: 8px; }
+    .dedupe-threshold-slider::-moz-range-track { background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--slider-used), var(--slider-track) var(--slider-used), var(--slider-track) 100%); border: 1px solid var(--slider-border); border-radius: 999px; height: 8px; }
+    .dedupe-threshold-slider::-webkit-slider-thumb { appearance: none; background: var(--slider-thumb); border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 10px var(--primary-shadow); cursor: pointer; height: 18px; margin-top: -6px; width: 18px; }
+    .dedupe-threshold-slider::-moz-range-thumb { background: var(--slider-thumb); border: 2px solid var(--accent); box-shadow: 0 0 10px var(--primary-shadow); cursor: pointer; height: 14px; width: 14px; }
+   .identification-threshold-slider::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--slider-used), var(--slider-track) var(--slider-used), var(--slider-track) 100%); border: 1px solid var(--slider-border); border-radius: 999px; height: 8px; }
+    .identification-threshold-slider::-moz-range-track { background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--slider-used), var(--slider-track) var(--slider-used), var(--slider-track) 100%); border: 1px solid var(--slider-border); border-radius: 999px; height: 8px; }
+    .identification-threshold-slider::-webkit-slider-thumb { appearance: none; background: var(--slider-thumb); border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 10px var(--primary-shadow); cursor: pointer; height: 18px; margin-top: -6px; width: 18px; }
+    .identification-threshold-slider::-moz-range-thumb { background: var(--slider-thumb); border: 2px solid var(--accent); box-shadow: 0 0 10px var(--primary-shadow); cursor: pointer; height: 14px; width: 14px; }
+
+  .settings-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+   .settings-heading h1 { font-family: var(--font-heading); font-size: 27px; letter-spacing: -0.5px; }
+  .settings-subtitle, .panel-intro > p:last-child, .section-title p { color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+  .settings-subtitle { margin-top: 7px; }
+  .eyebrow { color: var(--accent-hover); font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 8px; }
+  .settings-layout { display: grid; grid-template-columns: 238px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .settings-sidebar { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; position: sticky; top: 80px; }
+  .sidebar-label { color: var(--text-dim); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; padding: 4px 10px 10px; }
+  .settings-nav { width: 100%; display: flex; gap: 11px; align-items: center; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 7px; color: var(--text-dim); cursor: pointer; padding: 11px 10px; transition: background .15s, color .15s, border-color .15s; }
+  .settings-nav:hover { color: var(--text); background: var(--bg-card-hover); }
+   .settings-nav.active { color: var(--text); background: var(--active-background); border-color: var(--active-border); }
+  .settings-nav strong, .settings-nav small { display: block; }
+  .settings-nav strong { font-size: 13px; font-weight: 600; }
+  .settings-nav small { color: var(--text-dim); font-size: 11px; margin-top: 3px; }
+   .settings-nav.active small { color: var(--accent-hover); }
+   .nav-mark, .section-index { color: var(--accent-hover); font-family: var(--font-heading); font-size: 10px; font-weight: 700; }
+  .nav-mark { width: 22px; }
+  .sidebar-footer { border-top: 1px solid var(--border); color: var(--text-dim); font-size: 11px; margin: 14px 5px 2px; padding: 14px 5px 0; }
+  .status-dot { background: var(--green); border-radius: 50%; display: inline-block; height: 6px; margin: 0 5px 1px 0; width: 6px; }
+  .settings-panel { display: none; }
+  .settings-panel.active { display: block; }
+  .panel-intro { border-bottom: 1px solid var(--border); margin-bottom: 18px; padding: 4px 2px 17px; }
+   .panel-intro h2 { font-family: var(--font-heading); font-size: 19px; margin-bottom: 7px; }
+   .settings-grid { align-items: start; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+   .settings-card { align-self: start; }
+   .settings-column { align-content: start; display: grid; gap: 16px; min-width: 0; }
+   .media-left-column .settings-card, .media-left-column .settings-side-stack, .media-right-column .settings-card { grid-column: auto; grid-row: auto; }
+   .settings-side-stack { align-self: start; display: grid; gap: 16px; grid-column: 2; }
+   .makemkv-card { grid-column: 1; grid-row: 1; }
+   .handbrake-card { grid-column: 2; grid-row: 1; }
+   .disc-selection-stack { grid-column: 1; grid-row: 2; }
+   .media-verification-card { grid-column: 2; grid-row: 2; }
+   .settings-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .settings-card-wide { margin-bottom: 16px; }
+  .section-title { display: flex; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 17px; }
+  .section-title h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+   .section-index { background: var(--active-background); border-radius: 5px; padding: 5px 7px; }
+   .field-stack { display: flex; flex-direction: column; gap: 15px; }
+   .toggle-field { gap: 8px; }
+   .toggle-row { align-items: center; display: flex; justify-content: space-between; }
+   .toggle-row > span { color: var(--text-dim); font-size: 11px; font-weight: 600; letter-spacing: .55px; text-transform: uppercase; }
+   .transcode-concurrency-field { margin-top: 15px; }
+   .field-grid { gap: 16px; }
+   .form-field { display: flex; flex-direction: column; gap: 6px; }
+   .form-field[data-tooltip] { position: relative; }
+    .form-field[data-tooltip]::after { background: var(--tooltip-background); border: 1px solid var(--tooltip-border); border-radius: 0; box-shadow: var(--modal-shadow); color: var(--tooltip-text); content: attr(data-tooltip); font-size: 12px; font-weight: 400; left: 50%; line-height: 1.45; max-width: 320px; opacity: 0; padding: 9px 11px; pointer-events: none; position: absolute; text-transform: none; top: calc(100% + 8px); transform: translate(-50%, -4px); transition: opacity .12s, transform .12s; visibility: hidden; width: max-content; z-index: 20; }
+   .form-field[data-tooltip]:hover::after { opacity: 1; transform: translate(-50%, 0); visibility: visible; }
+   .form-field[data-tooltip]:focus-within::after { opacity: 0; transform: translate(-50%, -4px); visibility: hidden; }
+    .form-field > span { color: var(--text-dim); font-size: 11px; font-weight: 600; letter-spacing: .55px; text-transform: uppercase; }
+   .field-help { color: var(--text-dim); font-size: 11px; line-height: 1.45; margin: 0; }
+   .form-field small { color: var(--text-dim); font-size: 11px; line-height: 1.45; }
+   .form-input { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; min-height: 36px; padding: 8px 10px; transition: border-color .15s, box-shadow .15s; width: 100%; }
+   .form-input:disabled { cursor: not-allowed; opacity: .48; }
+   .container-managed-field[data-tooltip]::after { background: var(--tooltip-background); border: 1px solid var(--tooltip-border); border-radius: 0; bottom: calc(100% + 8px); box-shadow: var(--modal-shadow); color: var(--tooltip-text); content: attr(data-tooltip); font-size: 12px; font-weight: 400; left: 0; line-height: 1.45; max-width: 320px; min-width: 210px; opacity: 0; padding: 3px 16px 21px; pointer-events: none; position: absolute; text-align: center; text-transform: none; transform: translateY(4px); transition: opacity .12s, transform .12s; visibility: hidden; white-space: normal; width: max-content; z-index: 20; }
+   .container-managed-field[data-tooltip]:hover::after { opacity: 1; transform: translateY(0); visibility: visible; }
+   .form-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); outline: none; }
+   .theme-import-row { align-items: center; display: flex; gap: 8px; }
+   .theme-import-row .form-input { min-width: 0; }
+  select.form-input { cursor: pointer; }
+  .input-with-unit { align-items: center; display: flex; gap: 9px; }
+  .input-with-unit .form-input { flex: 1; }
+  .input-with-unit em { color: var(--text-dim); font-size: 12px; font-style: normal; white-space: nowrap; }
+  .section-title .model-refresh { margin-left: auto; white-space: nowrap; }
+  .model-status { color: var(--text-dim); font-size: 12px; margin: -5px 0 16px; }
+  .compact-fields { gap: 12px; }
+   .key-action { align-items: center; display: flex; gap: 8px; }
+   .key-action .form-input { min-width: 0; }
+    .key-action .btn { flex: 0 0 auto; }
+   .makemkv-key-action .secret-input { flex: 1; }
+    .keydb-action { align-items: center; display: flex; gap: 10px; }
+    .keydb-updated-at { color: var(--green); font-size: 11px; }
+    .keydb-updated-at.missing { color: var(--red); }
+   .jellyfin-health { color: var(--text-dim); font-size: 11px; margin-top: 10px; }
+   .jellyfin-health.error { color: var(--red); }
+   .jellyfin-health.warning { color: var(--yellow); }
+   .jellyfin-health.ok { color: var(--green); }
+   .handbrake-tabs { border-bottom: 1px solid var(--border); display: flex; gap: 6px; margin: 0 0 16px; }
+   .handbrake-tab { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--text-dim); cursor: pointer; padding: 8px 10px; }
+   .handbrake-tab.active { border-bottom-color: var(--accent); color: var(--text); }
+   .handbrake-profile { display: none; }
+   .handbrake-profile.active { display: block; }
+   .handbrake-profile > .field-help { display: block; font-size: 10px; margin: 0 0 14px; }
+   .path-input { align-items: center; display: flex; gap: 6px; }
+   .path-input .form-input { flex: 1; }
+   .path-browse { align-items: center; background: transparent; border: 1px solid var(--border); color: var(--text-dim); cursor: pointer; display: inline-flex; justify-content: center; padding: 8px 10px; }
+   .path-browse img { height: 16px; width: 16px; }
+    .path-browse:hover, .secret-toggle:hover { border-color: var(--silver); color: var(--text); }
+   .filesystem-modal { background: var(--modal-background); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--modal-shadow); max-width: 650px; padding: 22px; width: 100%; }
+   .filesystem-toolbar { align-items: center; display: flex; gap: 10px; margin: 16px 0 10px; }
+   .filesystem-up-button img { height: 16px; width: 16px; }
+   .filesystem-toolbar code { color: var(--text-dim); font-size: 11px; overflow-wrap: anywhere; }
+   .filesystem-entries { border: 1px solid var(--border); color: var(--text-dim); font-family: var(--font-body); font-size: 13px; line-height: 1.45; max-height: 300px; min-height: 90px; overflow-y: auto; padding: 5px; }
+   .filesystem-entry { background: transparent; border: 0; color: var(--text); cursor: pointer; display: block; font: inherit; padding: 8px 10px; text-align: left; width: 100%; }
+   .filesystem-entry:hover { background: var(--panel-hover); color: var(--accent); }
+   .secret-input { align-items: center; display: flex; gap: 6px; }
+   .secret-input .form-input { flex: 1; }
+    .secret-toggle { align-items: center; background: transparent; border: 1px solid var(--border); color: var(--text-dim); cursor: pointer; display: inline-flex; justify-content: center; padding: 7px; }
+    .secret-toggle img { display: block; height: 16px; width: 16px; }
+   #metadata-services-status { display: inline-block; white-space: pre-line; }
+   .reset-card { border-color: var(--explain-border); margin-top: 16px; }
+  .reset-warning { color: var(--orange-glow); font-size: 12px; line-height: 1.55; margin: -4px 0 15px; max-width: 680px; }
+   .modal-backdrop { align-items: center; background: var(--modal-backdrop); display: flex; inset: 0; justify-content: center; padding: 20px; position: fixed; z-index: 200; }
+  .modal-backdrop[hidden] { display: none; }
+   .reset-modal { background: var(--modal-background); border: 1px solid var(--explain-border); border-radius: var(--radius); box-shadow: var(--modal-shadow); max-width: 470px; padding: 22px; width: 100%; }
+  .modal-header { align-items: flex-start; display: flex; justify-content: space-between; }
+   .modal-header h2 { color: var(--silver); font-family: var(--font-heading); font-size: 18px; }
+  .modal-close { background: transparent; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); cursor: pointer; font-size: 21px; height: 30px; line-height: 24px; width: 30px; }
+  .modal-close:hover { color: var(--text); border-color: var(--silver); }
+  .modal-copy { color: var(--text-dim); font-size: 13px; line-height: 1.6; margin: 18px 0; }
+  .modal-actions { display: flex; gap: 9px; justify-content: flex-end; margin-top: 19px; }
+   .database-card-header { align-items: flex-start; display: flex; gap: 20px; justify-content: space-between; }
+   .database-card-header .section-title { flex: 1; }
+    .database-active { background: var(--active-background); border: 1px solid var(--active-border); border-radius: 8px; min-width: 126px; padding: 9px 12px; text-align: right; }
+   .database-active span, .database-active strong { display: block; }
+   .database-active span { color: var(--text-dim); font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+    .database-active strong { color: var(--accent-hover); font-size: 13px; margin-top: 3px; }
+   .database-toggle-row { align-items: center; border-bottom: 1px solid var(--border); display: flex; gap: 18px; justify-content: space-between; margin-bottom: 18px; padding: 0 0 16px; }
+   .database-toggle-row strong { font-size: 13px; }
+   .database-toggle-row p { color: var(--text-dim); font-size: 12px; margin-top: 4px; }
+   .switch { cursor: pointer; display: inline-flex; flex: 0 0 auto; }
+   .switch input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+    .switch-track { background: var(--bg-card-hover); border: 1px solid var(--button-border-hover); border-radius: 999px; display: block; height: 26px; padding: 3px; transition: background .15s, border-color .15s; width: 48px; }
+    .switch-thumb { background: var(--text-dim); border-radius: 50%; display: block; height: 18px; transition: background .15s, transform .15s; width: 18px; }
+     .switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent-hover); }
+     .switch input:checked + .switch-track .switch-thumb { background: var(--primary-text); transform: translateX(22px); }
+     .switch input:focus-visible + .switch-track { box-shadow: 0 0 0 3px var(--focus-ring); }
+   .sr-only { height: 1px; margin: -1px; overflow: hidden; position: absolute; width: 1px; clip: rect(0, 0, 0, 0); }
+   .postgres-fields { border: 0; margin: 0; min-width: 0; padding: 0; }
+   .postgres-fields legend { color: var(--text-dim); font-size: 10px; font-weight: 700; letter-spacing: .9px; margin-bottom: 12px; padding: 0; text-transform: uppercase; }
+   .postgres-fields:disabled { opacity: .42; }
+    .migration-option { align-items: center; color: var(--text-dim); display: flex; font-size: 11px; font-weight: 600; gap: 7px; letter-spacing: .4px; margin-top: 16px; text-transform: uppercase; }
+     .notification-options { display: grid; gap: 10px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px; }
+     .notification-section { background: var(--notification-background); border: 1px solid var(--border); border-radius: 7px; padding: 10px; transition: opacity .15s; }
+    .notifications-card.notifications-disabled .notification-options { opacity: .42; }
+     .notifications-card.notifications-disabled input[type="checkbox"] { accent-color: var(--text-dim); }
+    .notification-section { background: var(--notification-background); }
+    .notifications-card.notifications-disabled .notification-options { opacity: 1; }
+    .notifications-card.notifications-disabled .notification-section { background: var(--notification-disabled-background); border-color: var(--notification-disabled-border); }
+    .notifications-card.notifications-disabled .notification-section-header strong, .notifications-card.notifications-disabled .notification-phases label { color: var(--notification-disabled-text); }
+    .switch input:disabled + .switch-track { background: var(--switch-disabled-background); border-color: var(--switch-disabled-border); }
+    .switch input:checked:disabled + .switch-track { background: var(--switch-checked-disabled-background); border-color: var(--switch-checked-disabled-border); }
+    .switch input:disabled + .switch-track .switch-thumb, .switch input:checked:disabled + .switch-track .switch-thumb { background: var(--switch-disabled-thumb); }
+    .llm-disabled .llm-dependent-control, .llm-disabled .llm-dependent-card { opacity: .42; }
+    .llm-toggle-row { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; min-height: 36px; }
+    .llm-test-status { color: var(--text-dim); font-size: 11px; }
+    .llm-test-status.success { color: var(--green); }
+    .llm-test-status.error { color: var(--red); }
+     .notification-section-header { align-items: center; display: flex; justify-content: space-between; }
+     .notification-section-header strong { color: var(--silver); font-size: 12px; }
+     .notification-phases { display: flex; gap: 14px; margin-top: 9px; }
+     .notification-phases label { align-items: center; color: var(--text-dim); display: flex; font-size: 11px; gap: 6px; }
+    .database-connect-action { align-items: flex-start; display: flex; justify-content: center; }
+   .database-connect-action .btn-primary:disabled { cursor: not-allowed; opacity: .4; transform: none; }
+   #postgres-status { margin: 12px 0 0; min-height: 0; }
+    .unsaved-dialog { background: var(--modal-background); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--modal-shadow); color: var(--text); margin: auto; max-width: 470px; padding: 22px; width: calc(100% - 40px); }
+    .unsaved-dialog::backdrop { background: var(--modal-backdrop); }
+   .unsaved-dialog h2 { color: var(--silver); font-family: var(--font-heading); font-size: 18px; }
+  #reset-confirm-btn:disabled { cursor: not-allowed; opacity: .45; transform: none; }
+   #reset-confirm-btn:disabled:hover { background: var(--danger-background); border-color: var(--red); }
+   @media (max-width: 760px) {
+    .settings-heading { align-items: flex-start; flex-direction: column; }
+    .settings-heading .btn { width: 100%; justify-content: center; }
+    .settings-layout { grid-template-columns: 1fr; gap: 16px; }
+    .settings-sidebar { position: static; overflow-x: auto; padding: 8px; white-space: nowrap; }
+    .sidebar-label, .sidebar-footer { display: none; }
+    .settings-nav { display: inline-flex; vertical-align: top; width: auto; }
+    .settings-nav small { display: none; }
+      .settings-grid { grid-template-columns: 1fr; }
+      .settings-column { display: contents; }
+      .settings-side-stack, .makemkv-card, .handbrake-card, .disc-selection-stack, .media-verification-card { grid-column: auto; grid-row: auto; }
+     .database-card-header { flex-direction: column; gap: 0; }
+     .database-active { margin: -5px 0 17px 39px; text-align: left; }
+     .database-connect-action { align-items: flex-start; }
+   }
+</style>
+ <script>
+   let settingsDirty = false;
+   let leavingSettings = false;
+   let originalTheme = 'valenforge-dark';
+
+   function updateNotificationControls() {
+     const master = document.querySelector('[name="notifications_enabled"]');
+     const card = document.querySelector('.notifications-card');
+     if (!master || !card) return;
+     const disabled = !master.checked;
+     card.classList.toggle('notifications-disabled', disabled);
+     card.querySelectorAll('input[name^="notifications_"]:not([name="notifications_enabled"])').forEach(input => {
+       input.disabled = disabled;
+     });
+   }
+
+   function updateLlmControls() {
+     const master = document.querySelector('[name="llm_enabled"]');
+     const panel = document.querySelector('[data-panel-content="intelligence"]');
+     if (!master || !panel) return;
+     const disabled = !master.checked;
+     panel.classList.toggle('llm-disabled', disabled);
+     panel.querySelectorAll('input, select, button').forEach(control => {
+       if (control.name !== 'llm_enabled') control.disabled = disabled;
+     });
+   }
+
+    async function testLlmConnection() {
+      const button = document.querySelector('.llm-test-btn');
+      const master = document.querySelector('[name="llm_enabled"]');
+      const status = document.getElementById('llm-test-status');
+      if (!master?.checked) return;
+      if (button) { button.disabled = true; button.textContent = 'Testing...'; }
+      status.className = 'llm-test-status';
+      status.textContent = 'Testing...';
+      try {
+        const resp = await fetch('/api/llm/test-connection', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            base_url: document.querySelector('[name="llm_base_url"]').value,
+            api_key: document.querySelector('[name="llm_api_key"]').value,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.error) throw new Error(data.error || 'Provider request failed');
+        const version = data.version ? ` v${data.version}` : '';
+        status.className = 'llm-test-status success';
+        status.textContent = `${data.provider_name || 'LLM provider'}${version} · ${data.models.length} model${data.models.length === 1 ? '' : 's'}`;
+        toast(`${data.provider_name || 'LLM provider'}${version} connection successful`, 'success');
+      } catch (error) {
+        status.className = 'llm-test-status error';
+        status.textContent = error.message || 'Unable to reach the configured provider.';
+       toast(status.textContent, 'error');
+     } finally {
+       if (button) {
+         button.disabled = false;
+         button.textContent = 'Test connection';
+        }
+        updateLlmControls();
+      }
+   }
+
+  const fields = [
+     'makemkv_minlength', 'makemkv_scan_timeout_minutes', 'makemkv_title_timeout_minutes', 'makemkv_rip_retries', 'verification_auto', 'verification_hash', 'makemkv_key', 'title_selection_policy', 'dedupe_enabled', 'transcode_max_concurrent',
+     {% for profile in ['dvd', 'bluray', 'uhd'] %}'handbrake_{{ profile }}_preset', 'handbrake_{{ profile }}_quality', 'handbrake_{{ profile }}_encoder', 'handbrake_{{ profile }}_cpu_cores', 'handbrake_{{ profile }}_preserve_chapters', 'handbrake_{{ profile }}_fail_on_missing_chapters', 'handbrake_{{ profile }}_subtitle_mode', 'handbrake_{{ profile }}_subtitle_default', 'handbrake_{{ profile }}_subtitle_languages',{% endfor %}
+      'tmdb_api_key', 'tvdb_api_key', 'tvdb_pin', 'omdb_api_key', 'opensubtitles_api_token', 'jellyfin_url', 'jellyfin_api_key', 'jellyfin_media_path', 'jellyfin_movies_path', 'jellyfin_shows_path', 'dedupe_threshold', 'metadata_auto_accept_threshold', 'episode_auto_accept_threshold', 'llm_recommendation_threshold', 'identification_aggressiveness', 'web_host', 'web_port', 'ui_theme',
+     'notifications_enabled', 'notifications_session', 'notifications_session_start', 'notifications_session_complete', 'notifications_ripping', 'notifications_ripping_start', 'notifications_ripping_complete', 'notifications_transcoding', 'notifications_transcoding_start', 'notifications_transcoding_complete', 'notifications_publishing', 'notifications_publishing_start', 'notifications_publishing_complete',
+    'llm_enabled', 'llm_base_url', 'llm_api_key', 'llm_timeout_seconds', 'llm_max_retries', 'llm_max_concurrent',
+    'llm_request_queue_size', 'llm_max_context_tokens', 'llm_sanitize_untrusted', 'llm_allow_network_fetch',
+    'llm_profile_reasoning_advisor', 'llm_profile_assistant_chat', 'llm_profile_vision_ocr',
+    'llm_profile_embedding_model',
+  ];
+
+   document.querySelectorAll('.settings-nav').forEach(button => {
+    button.addEventListener('click', () => {
+      const panel = button.dataset.panel;
+      document.querySelectorAll('.settings-nav').forEach(item => item.classList.toggle('active', item === button));
+      document.querySelectorAll('.settings-panel').forEach(item => item.classList.toggle('active', item.dataset.panelContent === panel));
+     });
+   });
+   document.querySelectorAll('[data-handbrake-tab]').forEach(button => {
+     button.addEventListener('click', () => {
+       const profile = button.dataset.handbrakeTab;
+       document.querySelectorAll('[data-handbrake-tab]').forEach(item => item.classList.toggle('active', item === button));
+       document.querySelectorAll('[data-handbrake-profile]').forEach(item => item.classList.toggle('active', item.dataset.handbrakeProfile === profile));
+     });
+   });
+
+  async function loadSettings() {
+    const resp = await fetch('/api/settings');
+    const data = await resp.json();
+    fields.forEach(field => {
+      const element = document.querySelector(`[name="${field}"]`);
+      if (element && data[field] !== undefined) {
+         if (field.endsWith('_cpu_cores')) {
+           const profile = field.replace('_cpu_cores', '');
+           element.max = data[`${profile}_cpu_max_cores`] || element.max;
+          data[field] = Math.max(1, data[field] || element.max);
+        }
+         if (element.type === 'checkbox') element.checked = Boolean(data[field]);
+          else element.value = data[field];
+         if (field === 'makemkv_key') element.dataset.serverValue = data[field] || '';
+         if (element.classList.contains('model-select')) element.dataset.currentValue = data[field];
+      }
+    });
+       updateCpuCoreSlider();
+       updateDedupeThresholdSlider();
+        updateIdentificationThresholdSliders();
+        updateNotificationControls();
+        updateLlmControls();
+       if (data.ui_theme) originalTheme = data.ui_theme;
+       if (data.ui_theme && window.discfoundryApplyTheme) window.discfoundryApplyTheme(data.ui_theme, false);
+       const keydbUpdatedAt = document.getElementById('keydb-updated-at');
+       if (keydbUpdatedAt) {
+         keydbUpdatedAt.classList.toggle('missing', !data.makemkv_keydb_updated_at);
+         keydbUpdatedAt.textContent = data.makemkv_keydb_updated_at
+           ? `Last updated ${new Date(data.makemkv_keydb_updated_at).toLocaleString()}`
+           : 'Not found';
+       }
+      document.getElementById('postgres-host').value = data.postgres_host || '';
+      document.getElementById('postgres-port').value = data.postgres_port || 5432;
+      document.getElementById('postgres-database').value = data.postgres_database || 'discfoundry';
+      document.getElementById('postgres-username').value = data.postgres_username || '';
+      document.getElementById('postgres-enabled').checked = data.database_backend === 'postgres';
+      updatePostgresControls();
+      setDatabaseStatus(data.database_backend);
+      await loadModels();
+    }
+
+   document.querySelector('[name="notifications_enabled"]')?.addEventListener('change', updateNotificationControls);
+   document.querySelector('[name="ui_theme"]')?.addEventListener('change', event => {
+      if (window.discfoundryApplyTheme) window.discfoundryApplyTheme(event.target.value, false);
+   });
+
+   function updateThemeOptions(themeMap, selected) {
+     const select = document.querySelector('[name="ui_theme"]');
+     if (!select) return;
+     const options = document.createDocumentFragment();
+     Object.values(themeMap).forEach(theme => {
+       const option = document.createElement('option');
+       option.value = theme.id;
+       option.textContent = theme.name;
+       options.appendChild(option);
+     });
+     const systemOption = document.createElement('option');
+     systemOption.value = 'system';
+     systemOption.textContent = 'System default';
+     options.appendChild(systemOption);
+     select.replaceChildren(options);
+     select.value = selected;
+   }
+
+    async function importTheme(event) {
+      const input = event.target;
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const response = await fetch('/api/themes/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ filename: file.name, content: await file.text() }),
+        });
+       const result = await response.json();
+       if (!response.ok) throw new Error(result.detail || 'Unable to import theme');
+       themes = result.themes;
+       updateThemeOptions(themes, result.theme.id);
+       settingsDirty = true;
+       if (window.discfoundryApplyTheme) window.discfoundryApplyTheme(result.theme.id, false);
+       toast(`${result.theme.name} imported. Save Changes to activate it permanently.`, 'success');
+       } catch (error) {
+         toast(error.message || 'Unable to import theme', 'error');
+       } finally {
+         input.value = '';
+       }
+     }
+
+   function setDatabaseStatus(backend) {
+     const label = backend === 'postgres' ? 'PostgreSQL' : 'SQLite';
+     document.getElementById('database-active-name').textContent = label;
+      document.getElementById('postgres-status').textContent = '';
+   }
+
+   function updatePostgresControls() {
+     const enabled = document.getElementById('postgres-enabled').checked;
+     document.getElementById('postgres-fields').disabled = !enabled;
+     document.getElementById('postgres-connect-btn').disabled = !enabled;
+   }
+
+   function togglePostgres() {
+     updatePostgresControls();
+     if (document.getElementById('postgres-enabled').checked) {
+       document.getElementById('postgres-status').textContent = 'PostgreSQL configuration enabled. Connect to make it active.';
+     } else {
+       useSqlite();
+     }
+   }
+
+  async function configurePostgres() {
+    const status = document.getElementById('postgres-status');
+    status.textContent = 'Connecting, creating schema, and migrating data...';
+    try {
+      const resp = await fetch('/api/settings/postgres', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+        host: document.getElementById('postgres-host').value,
+        port: Number(document.getElementById('postgres-port').value),
+        database: document.getElementById('postgres-database').value,
+        username: document.getElementById('postgres-username').value,
+        password: document.getElementById('postgres-password').value,
+        migrate_sqlite: document.getElementById('postgres-migrate').checked,
+      }) });
+       const result = await resp.json();
+       if (!resp.ok) throw new Error(result.detail || 'PostgreSQL setup failed');
+       document.getElementById('postgres-enabled').checked = true;
+       updatePostgresControls();
+       setDatabaseStatus('postgres');
+       status.textContent = `Connected. Migrated ${result.migrated_rows} rows.`;
+       toast('PostgreSQL is now active', 'success');
+    } catch (error) { status.textContent = error.message; toast(error.message, 'error'); }
+  }
+
+    async function useSqlite() {
+     const status = document.getElementById('postgres-status');
+     status.textContent = 'Migrating PostgreSQL data to SQLite...';
+     const resp = await fetch('/api/settings/sqlite', {method: 'POST'});
+     const result = await resp.json();
+     if (!resp.ok) { status.textContent = result.detail || 'Unable to switch to SQLite'; toast(status.textContent, 'error'); return; }
+     document.getElementById('postgres-enabled').checked = false;
+     updatePostgresControls();
+     setDatabaseStatus('sqlite');
+     status.textContent = `SQLite active. Migrated ${result.migrated_rows} rows.`;
+     toast('SQLite is now active', 'success');
+   }
+
+  async function loadModels() {
+    const status = document.getElementById('llm-model-status');
+    const selects = document.querySelectorAll('.model-select');
+    status.textContent = 'Loading models from the configured base URL...';
+    try {
+      const resp = await fetch('/api/llm/models');
+      const data = await resp.json();
+      if (!data.models || data.models.length === 0) {
+        status.textContent = data.error || 'No models were returned by the provider.';
+        return;
+      }
+      selects.forEach(select => {
+        const current = select.dataset.currentValue || select.value;
+        const capability = select.dataset.capability;
+        const compatible = data.models.filter(model => (model.capabilities || []).includes(capability));
+        select.innerHTML = `<option value="">${compatible.length ? 'Select a model' : 'No compatible models found'}</option>`;
+        compatible.forEach(model => {
+          const option = document.createElement('option');
+          option.value = model.id;
+          option.textContent = model.owned_by ? `${model.id} (${model.owned_by})` : model.id;
+          select.appendChild(option);
+        });
+        if (current && !compatible.some(model => model.id === current)) {
+          const option = document.createElement('option');
+          option.value = current;
+          option.textContent = `${current} (currently configured)`;
+          select.appendChild(option);
+        }
+        select.value = current;
+        delete select.dataset.currentValue;
+      });
+      status.textContent = `${data.models.length} served model${data.models.length === 1 ? '' : 's'} found; selectors are filtered by capability.`;
+    } catch (error) {
+      status.textContent = 'Unable to reach the configured provider.';
+    }
+  }
+
+   async function saveSettings() {
+    const button = document.getElementById('save-btn');
+    button.disabled = true;
+    button.textContent = 'Saving...';
+    const body = {};
+    fields.forEach(field => {
+      const element = document.querySelector(`[name="${field}"]`);
+       if (element) body[field] = element.type === 'checkbox' ? element.checked : element.value;
+    });
+     ['makemkv_minlength', 'makemkv_scan_timeout_minutes', 'makemkv_title_timeout_minutes', 'makemkv_rip_retries', 'dedupe_threshold', 'metadata_auto_accept_threshold', 'episode_auto_accept_threshold', 'llm_recommendation_threshold', 'web_port',
+       'llm_timeout_seconds', 'llm_max_retries', 'llm_max_concurrent', 'llm_request_queue_size', 'llm_max_context_tokens']
+       .forEach(field => body[field] = Number(body[field]));
+     {% for profile in ['dvd', 'bluray', 'uhd'] %}
+     body.handbrake_{{ profile }}_quality = Number(body.handbrake_{{ profile }}_quality);
+     body.handbrake_{{ profile }}_cpu_cores = Number(body.handbrake_{{ profile }}_cpu_cores);
+     body.handbrake_{{ profile }}_preserve_chapters = body.handbrake_{{ profile }}_preserve_chapters === 'true' || body.handbrake_{{ profile }}_preserve_chapters === true;
+     {% endfor %}
+     body.dedupe_enabled = body.dedupe_enabled === 'true' || body.dedupe_enabled === true;
+     ['llm_enabled', 'llm_sanitize_untrusted', 'llm_allow_network_fetch']
+       .forEach(field => body[field] = typeof body[field] === 'string' ? body[field] === 'true' : Boolean(body[field]));
+    try {
+       const resp = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+       const result = await resp.json();
+       if (!resp.ok) throw new Error(result.detail || 'Failed to save settings');
+        settingsDirty = false;
+        originalTheme = body.ui_theme;
+        if (window.discfoundryApplyTheme) window.discfoundryApplyTheme(originalTheme, true);
+        toast('Settings saved', 'success');
+      button.textContent = `${result.updated.length} fields saved`;
+      setTimeout(() => button.textContent = 'Save Changes', 1800);
+     } catch (error) {
+       toast('Failed to save settings', 'error');
+       return false;
+     } finally {
+      button.disabled = false;
+       if (button.textContent === 'Saving...') button.textContent = 'Save Changes';
+     }
+     return true;
+   }
+
+   function openUnsavedDialog() {
+     return new Promise(resolve => {
+       const dialog = document.getElementById('unsaved-dialog');
+       dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true });
+       dialog.showModal();
+     });
+   }
+
+   function closeUnsavedDialog(decision) {
+     const dialog = document.getElementById('unsaved-dialog');
+     dialog.returnValue = decision;
+     dialog.close();
+   }
+
+   async function leaveSettings(event, link) {
+     if (!settingsDirty) return;
+     event.preventDefault();
+      const decision = await openUnsavedDialog();
+      if (decision === 'cancel' || !decision) return;
+      if (decision === 'save' && !(await saveSettings())) return;
+      if (decision === 'discard' && window.discfoundryApplyTheme) window.discfoundryApplyTheme(originalTheme, true);
+      leavingSettings = true;
+     window.location.href = link.href;
+   }
+
+  function openResetModal() {
+    const modal = document.getElementById('reset-modal');
+    const input = document.getElementById('reset-confirmation');
+    modal.hidden = false;
+    input.value = '';
+    document.getElementById('reset-confirm-btn').disabled = true;
+    input.focus();
+  }
+
+  function closeResetModal() {
+    document.getElementById('reset-modal').hidden = true;
+  }
+
+  async function resetHistory() {
+    const confirmation = document.getElementById('reset-confirmation').value;
+    if (confirmation !== 'RESET') return;
+    try {
+      const resp = await fetch('/api/settings/reset-history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmation }),
+      });
+      const result = await resp.json();
+      if (!resp.ok) throw new Error(result.detail || 'Reset failed');
+      closeResetModal();
+      toast('Database history reset', 'success');
+    } catch (error) {
+      toast(error.message || 'Unable to reset database history', 'error');
+    }
+  }
+
+  document.getElementById('reset-confirmation').addEventListener('input', event => {
+    document.getElementById('reset-confirm-btn').disabled = event.target.value !== 'RESET';
+  });
+  function markSettingsDirty(event) {
+    if (event.target.name && fields.includes(event.target.name)) settingsDirty = true;
+  }
+  document.getElementById('settings-form').addEventListener('input', markSettingsDirty);
+  document.getElementById('settings-form').addEventListener('change', markSettingsDirty);
+  document.querySelectorAll('a[href]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = new URL(link.href, window.location.href);
+      if (target.origin === window.location.origin && target.pathname === window.location.pathname) return;
+      void leaveSettings(event, link);
+    });
+  });
+  document.querySelectorAll('.form-field[title]').forEach(field => {
+    field.dataset.tooltip = field.title;
+    field.removeAttribute('title');
+  });
+  window.addEventListener('beforeunload', event => {
+    if (!settingsDirty || leavingSettings) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeResetModal();
+  });
+
+   async function refreshMakemkvKey(button) {
+     const input = document.querySelector('[name="makemkv_key"]');
+     const originalLabel = button.textContent;
+     button.disabled = true;
+     button.textContent = 'Refreshing...';
+     try {
+      const resp = await fetch('/api/makemkv/refresh-key', { method: 'POST' });
+      const result = await resp.json();
+      if (!resp.ok || !result.ok) throw new Error(result.error || 'Refresh failed');
+       input.value = result.key;
+       input.dataset.serverValue = result.key;
+       toast('MakeMKV beta key refreshed', 'success');
+     } catch (error) {
+       toast(error.message || 'Unable to refresh MakeMKV key', 'error');
+     } finally {
+       button.disabled = false;
+       button.textContent = originalLabel;
+     }
+   }
+
+   async function checkJellyfinHealth() {
+     const button = document.getElementById('jellyfin-health-button');
+     if (button.disabled) return;
+     const originalLabel = button.textContent;
+     button.disabled = true;
+     button.textContent = 'Running';
+     const status = document.getElementById('jellyfin-health');
+    status.className = 'jellyfin-health';
+    status.textContent = 'Checking connection, libraries, and publish paths...';
+    try {
+      const resp = await fetch('/api/jellyfin/health', { method: 'POST' });
+      const result = await resp.json();
+      status.className = `jellyfin-health ${result.status || 'error'}`;
+      status.innerHTML = (result.checks || []).map(check =>
+        `<div><strong>${escapeHtml(check.status.toUpperCase())}</strong> ${escapeHtml(check.name)}: ${escapeHtml(check.message)}</div>`
+      ).join('');
+     } catch (error) {
+       status.className = 'jellyfin-health error';
+       status.textContent = error.message || 'Health check failed';
+     } finally {
+       button.disabled = false;
+       button.textContent = originalLabel;
+     }
+   }
+
+  let filesystemTarget = '';
+  let filesystemCurrentPath = '';
+
+   function openFilesystemBrowser(targetName) {
+     filesystemTarget = targetName;
+     document.getElementById('filesystem-modal').hidden = false;
+     browseFilesystem(document.querySelector(`[name="${targetName}"]`).value || '');
+   }
+
+  function closeFilesystemBrowser() {
+    document.getElementById('filesystem-modal').hidden = true;
+  }
+
+  async function browseFilesystem(path) {
+    const requested = path === '..' ? `${filesystemCurrentPath}/..` : path;
+    const entries = document.getElementById('filesystem-entries');
+    entries.textContent = 'Loading directories...';
+    try {
+       const resp = await fetch(`/api/filesystem/directories?path=${encodeURIComponent(requested)}`);
+      const result = await resp.json();
+      if (!resp.ok || !result.ok) throw new Error(result.error || 'Unable to browse directory');
+      filesystemCurrentPath = result.path;
+      document.getElementById('filesystem-current-path').textContent = result.path;
+      entries.textContent = '';
+      if (!result.entries.length) {
+        entries.textContent = 'No subdirectories.';
+        return;
+      }
+       result.entries.forEach(entry => {
+         const button = document.createElement('button');
+         button.type = 'button';
+          button.className = 'filesystem-entry';
+         button.textContent = entry.name;
+          button.onclick = () => browseFilesystem(entry.path);
+         entries.appendChild(button);
+       });
+    } catch (error) {
+      entries.textContent = error.message || 'Unable to browse directory';
+    }
+
+  }
+
+   async function syncMakemkvKey() {
+     const input = document.querySelector('[name="makemkv_key"]');
+     if (!input || input.dataset.serverValue !== input.value) return;
+     try {
+       const resp = await fetch('/api/settings');
+       const data = await resp.json();
+       if (data.makemkv_key && data.makemkv_key !== input.value) {
+         input.value = data.makemkv_key;
+         input.dataset.serverValue = data.makemkv_key;
+         toast('MakeMKV beta key updated', 'success');
+       }
+     } catch (_) {
+       // Settings polling is best effort; the page remains usable when offline.
+     }
+   }
+
+   setInterval(syncMakemkvKey, 10000);
+
+   function selectFilesystemDirectory() {
+    if (!filesystemTarget || !filesystemCurrentPath) return;
+    const input = document.querySelector(`[name="${filesystemTarget}"]`);
+    input.value = filesystemCurrentPath;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+     closeFilesystemBrowser();
+   }
+
+   async function testMetadataConnections() {
+     const button = document.getElementById('metadata-test-button');
+     if (button.disabled) return;
+     const originalLabel = button.textContent;
+     button.disabled = true;
+     button.textContent = 'Testing';
+     const status = document.getElementById('metadata-services-status');
+    status.className = 'llm-test-status';
+     status.textContent = 'Testing configured metadata services...';
+    try {
+      const value = name => document.querySelector(`[name="${name}"]`).value;
+      const resp = await fetch('/api/metadata/test-connections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tmdb_api_key: value('tmdb_api_key'),
+          tvdb_api_key: value('tvdb_api_key'),
+          tvdb_pin: value('tvdb_pin'),
+           omdb_api_key: value('omdb_api_key'),
+           opensubtitles_api_token: value('opensubtitles_api_token'),
+        }),
+      });
+      const result = await resp.json();
+      const summary = Object.entries(result.services || {})
+         .map(([name, service]) => `${name.toUpperCase()}: ${service.skipped ? 'SKIPPED' : service.ok ? 'OK' : service.error || 'failed'}`)
+        .join('\n');
+      status.className = `llm-test-status ${result.ok ? 'success' : 'error'}`;
+      status.textContent = summary;
+      toast(result.ok ? 'Metadata services connected' : 'One or more metadata services failed', result.ok ? 'success' : 'error');
+     } catch (error) {
+       status.className = 'llm-test-status error';
+       status.textContent = error.message || 'Metadata service test failed';
+       toast(status.textContent, 'error');
+     } finally {
+       button.disabled = false;
+       button.textContent = originalLabel;
+     }
+   }
+
+  function toggleSecret(button) {
+    const input = button.previousElementSibling;
+    const visible = input.type === 'text';
+    input.type = visible ? 'password' : 'text';
+    const image = button.querySelector('img');
+    const label = visible ? 'Show secret' : 'Hide secret';
+    if (image) image.src = visible ? '/static/eye.svg' : '/static/eye-off.svg';
+    button.setAttribute('aria-label', label);
+     button.dataset.tooltip = label;
+  }
+
+  function escapeHtml(value) {
+    const div = document.createElement('div');
+    div.textContent = String(value ?? '');
+    return div.innerHTML;
+  }
+
+   async function refreshMakemkvKeydb(button) {
+     const originalLabel = button.textContent;
+     button.disabled = true;
+     button.textContent = 'Refreshing...';
+     try {
+      const resp = await fetch('/api/makemkv/refresh-keydb', { method: 'POST' });
+      const result = await resp.json();
+       if (!resp.ok || !result.ok) throw new Error(result.error || 'Refresh failed');
+        const updatedAt = document.getElementById('keydb-updated-at');
+        if (updatedAt) {
+          updatedAt.classList.toggle('missing', !result.updated_at);
+         updatedAt.textContent = result.updated_at
+           ? `Last updated ${new Date(result.updated_at).toLocaleString()}`
+           : 'Not found';
+       }
+       toast('MakeMKV KEYDB.cfg refreshed', 'success');
+     } catch (error) {
+       toast(error.message || 'Unable to refresh MakeMKV KEYDB.cfg', 'error');
+     } finally {
+       button.disabled = false;
+       button.textContent = originalLabel;
+     }
+   }
+
+  document.addEventListener('DOMContentLoaded', loadSettings);
+   function updateCpuCoreSlider() {
+     document.querySelectorAll('.cpu-core-slider').forEach(cpuCores => {
+       const ratio = Number(cpuCores.value) / Number(cpuCores.max) * 100;
+       cpuCores.style.setProperty('--cpu-used', `${ratio}%`);
+       const profile = cpuCores.name.split('_')[1];
+       const cpuCoresValue = document.getElementById(`handbrake-${profile}-cpu-cores-value`);
+       if (cpuCoresValue) cpuCoresValue.textContent = Number(cpuCores.value) >= Number(cpuCores.max) ? `All (${cpuCores.max})` : cpuCores.value;
+     });
+   }
+   document.querySelectorAll('.cpu-core-slider').forEach(slider => slider.addEventListener('input', updateCpuCoreSlider));
+   const dedupeThreshold = document.querySelector('[name="dedupe_threshold"]');
+   const dedupeThresholdValue = document.getElementById('dedupe-threshold-value');
+   function updateDedupeThresholdSlider() {
+     const ratio = Number(dedupeThreshold.value) / Number(dedupeThreshold.max) * 100;
+     dedupeThreshold.style.setProperty('--slider-used', `${ratio}%`);
+     dedupeThresholdValue.textContent = dedupeThreshold.value;
+   }
+   dedupeThreshold.addEventListener('input', updateDedupeThresholdSlider);
+   const identificationThresholds = [
+     ['metadata_auto_accept_threshold', 'metadata-threshold-value'],
+     ['episode_auto_accept_threshold', 'episode-threshold-value'],
+     ['llm_recommendation_threshold', 'llm-threshold-value'],
+   ];
+   function updateIdentificationThresholdSlider(name, outputId) {
+     const input = document.querySelector(`[name="${name}"]`);
+     const output = document.getElementById(outputId);
+     const ratio = (Number(input.value) - Number(input.min)) /
+       (Number(input.max) - Number(input.min)) * 100;
+     input.style.setProperty('--slider-used', `${ratio}%`);
+     output.textContent = Number(input.value).toFixed(2);
+   }
+   function updateIdentificationThresholdSliders() {
+     identificationThresholds.forEach(([name, outputId]) => {
+       updateIdentificationThresholdSlider(name, outputId);
+     });
+   }
+   identificationThresholds.forEach(([name, outputId]) => {
+     document.querySelector(`[name="${name}"]`).addEventListener(
+       'input', () => updateIdentificationThresholdSlider(name, outputId),
+     );
+   });
+</script>
+{% endblock %}

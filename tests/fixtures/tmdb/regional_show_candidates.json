@@ -1,0 +1,9 @@
+{
+  "tv": {
+    "results": [
+      {"id": 12345, "name": "Tatort", "first_air_date": "1970-11-29"},
+      {"id": 67890, "name": "Tatort: Der Fall", "first_air_date": "2020-01-01"}
+    ]
+  },
+  "movie": {"results": []}
+}

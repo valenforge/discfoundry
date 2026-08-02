@@ -1,0 +1,12 @@
+.git
+.venv
+.pytest_cache
+.ruff_cache
+.pyright
+__pycache__
+*.pyc
+dist
+data
+.env
+.coverage
+htmlcov
