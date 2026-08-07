@@ -1,0 +1,6 @@
+services:
+  discfoundry:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: discfoundry:dev

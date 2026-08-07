@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}About - DiscFoundry{% endblock %}
+{% block nav_about %}active{% endblock %}
+
+{% block content %}
+<div class="about-heading">
+  <p class="eyebrow">Legal and attribution</p>
+  <h1>About DiscFoundry</h1>
+  <p>DiscFoundry is open-source software that coordinates optical-media tools and optional metadata services. These projects remain independent and are not endorsed by DiscFoundry unless explicitly stated.</p>
+</div>
+
+<div class="about-grid">
+  <section class="card">
+    <div class="card-header"><h2>DiscFoundry</h2><span class="about-version">v{{ app_version }}</span></div>
+    <p>Copyright 2026 ValenForge.</p>
+    <p class="about-copy">DiscFoundry is licensed under the <a href="https://mozilla.org/MPL/2.0/" target="_blank" rel="noopener noreferrer">Mozilla Public License 2.0</a>.</p>
+    <p class="about-copy"><a href="https://github.com/valenforge/discfoundry" target="_blank" rel="noopener noreferrer">Source repository</a> · <a href="https://github.com/valenforge/discfoundry/blob/main/DOCUMENTATION.md" target="_blank" rel="noopener noreferrer">User documentation</a></p>
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2>Bundled software</h2></div>
+    <div class="notice-list">
+      <div class="notice-item"><strong><a href="https://forum.makemkv.com/forum/index.php" target="_blank" rel="noopener noreferrer">MakeMKV</a></strong><span>Proprietary external tool used for disc scanning and extraction. MakeMKV licensing and beta-key terms apply separately.</span></div>
+      <div class="notice-item"><strong><a href="https://handbrake.fr/" target="_blank" rel="noopener noreferrer">HandBrake</a></strong><span>Open-source video transcoder. See the <a href="https://handbrake.fr/docs/license.html" target="_blank" rel="noopener noreferrer">HandBrake license summary</a> and included third-party notices.</span></div>
+      <div class="notice-item"><strong><a href="https://ffmpeg.org/" target="_blank" rel="noopener noreferrer">FFmpeg</a></strong><span>Media inspection and processing tools. Licensing depends on the build and enabled components; see <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener noreferrer">FFmpeg legal information</a>.</span></div>
+      <div class="notice-item"><strong><a href="https://ubuntu.com/" target="_blank" rel="noopener noreferrer">Ubuntu packages</a></strong><span>The container is based on Ubuntu and includes packages distributed under their respective licenses.</span></div>
+    </div>
+  </section>
+
+  <section class="card about-wide">
+    <div class="card-header"><h2>Metadata and service providers</h2></div>
+    <div class="provider-notice">
+      <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer" class="tmdb-mark" aria-label="The Movie Database">TMDB</a>
+      <div><strong>The Movie Database (TMDB)</strong><p>This product uses the TMDB API but is not endorsed or certified by TMDB. TMDB metadata and images are subject to the <a href="https://www.themoviedb.org/api-terms-of-use" target="_blank" rel="noopener noreferrer">TMDB API Terms of Use</a>.</p></div>
+    </div>
+    <div class="provider-grid">
+      <div><strong><a href="https://thetvdb.com/" target="_blank" rel="noopener noreferrer">TVDB</a></strong><p>Optional TV-series cross-checking and episode catalogs. Your TVDB account and API terms apply.</p></div>
+      <div><strong><a href="https://www.omdbapi.com/" target="_blank" rel="noopener noreferrer">OMDb API</a></strong><p>Optional fallback and corroborating metadata service. Your OMDb API key and service terms apply.</p></div>
+      <div><strong><a href="https://www.opensubtitles.com/" target="_blank" rel="noopener noreferrer">OpenSubtitles</a></strong><p>Optional subtitle evidence service. OpenSubtitles API terms and application-key requirements apply.</p></div>
+      <div><strong><a href="https://thediscdb.com/" target="_blank" rel="noopener noreferrer">TheDiscDb</a></strong><p>Read-only community catalog used to match MakeMKV playlists for movie features and TV episodes. DiscFoundry sends TMDB IDs for lookups and does not submit contributions automatically.</p></div>
+      <div><strong><a href="https://jellyfin.org/" target="_blank" rel="noopener noreferrer">Jellyfin</a></strong><p>Optional media-server integration. DiscFoundry is not affiliated with or endorsed by Jellyfin.</p></div>
+    </div>
+  </section>
+
+  <section class="card about-wide">
+    <div class="card-header"><h2>Third-party notices</h2></div>
+    <p class="about-copy">License and source-distribution information for the project and its bundled dependencies is maintained in the repository:</p>
+    <p><a class="btn btn-primary" href="https://github.com/valenforge/discfoundry/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">View third-party notices</a></p>
+    <p class="about-footnote">If you redistribute a modified or rebuilt image, preserve the applicable notices and verify the licenses for the exact binaries and codecs included in that image.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .about-heading { margin-bottom: 24px; max-width: 760px; }
+  .about-heading h1 { font-family: var(--font-heading); font-size: 27px; margin-bottom: 9px; }
+  .about-heading > p:last-child, .about-copy, .about-footnote { color: var(--text-dim); font-size: 13px; line-height: 1.6; }
+  .about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .about-wide { grid-column: 1 / -1; }
+  .about-version { color: var(--text-dim); font-size: 11px; }
+  .notice-list, .provider-grid { display: grid; gap: 14px; }
+  .notice-item { display: grid; gap: 4px; }
+  .notice-item span, .provider-grid p, .provider-notice p { color: var(--text-dim); font-size: 13px; line-height: 1.55; }
+  .provider-notice { align-items: center; display: flex; gap: 16px; margin-bottom: 20px; }
+  .provider-notice strong { color: var(--silver); }
+  .provider-notice p { margin-top: 4px; }
+  .tmdb-mark { align-items: center; background: #01b4e4; border-radius: 5px; color: #fff; display: inline-flex; font-family: Arial, sans-serif; font-size: 19px; font-weight: 700; height: 48px; justify-content: center; letter-spacing: -1px; min-width: 78px; padding: 0 10px; }
+  .tmdb-mark:hover { color: #fff; filter: brightness(1.08); }
+  .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .provider-grid > div { border-top: 1px solid var(--border); padding-top: 12px; }
+  .provider-grid p { margin-top: 4px; }
+  .about-footnote { margin-top: 16px; }
+  @media (max-width: 700px) { .about-grid, .provider-grid { grid-template-columns: 1fr; } .about-wide { grid-column: auto; } }
+</style>
+{% endblock %}

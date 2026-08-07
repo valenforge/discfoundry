@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e5e7eb"/>
+      <stop offset="0.48" stop-color="#6b7280"/>
+      <stop offset="1" stop-color="#252a36"/>
+    </linearGradient>
+    <linearGradient id="forge" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff6a00"/>
+      <stop offset="0.55" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="13" fill="#080d14"/>
+  <path d="M14 13 27 26 32 21 37 26 50 13 43 13 32 23 21 13Z" fill="url(#steel)" stroke="#b78cff" stroke-width="1"/>
+  <path d="M32 21v22M32 28 24 20M32 28l8-8M32 34l-6-6M32 34l6-6" fill="none" stroke="url(#forge)" stroke-width="2" stroke-linecap="round"/>
+  <path d="M20 42h24l-4 7H24Z" fill="#252a36" stroke="#6b7280" stroke-width="1"/>
+  <path d="M26 50h12v4H26Z" fill="url(#forge)"/>
+  <circle cx="32" cy="34" r="2.5" fill="#ffb347"/>
+</svg>

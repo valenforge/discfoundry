@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Drives - DiscFoundry{% endblock %}
+{% block nav_drives %}active{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom: 20px;">
+  <h2 style="font-size: 20px;">Optical Drives</h2>
+  <button class="btn" onclick="loadDrives()">Refresh</button>
+</div>
+
+<div id="drives-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px;">
+  <div class="empty">Loading...</div>
+</div>
+
+<div class="card-header" style="margin: 32px 0 20px;">
+  <h2 style="font-size: 20px;">Storage</h2>
+  <button class="btn" onclick="loadStorage()">Refresh</button>
+</div>
+<div id="storage-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px;">
+  <div class="card empty">Loading...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadDrives() {
+    const res = await fetch('/api/drives');
+    const drives = await res.json();
+    const el = document.getElementById('drives-grid');
+
+    if (drives.length === 0) {
+      el.innerHTML = '<div class="card empty">No optical drives detected.</div>';
+      return;
+    }
+
+    el.innerHTML = drives.map(d => `
+      <div class="card">
+        <div class="card-header">
+          <h2>${d.name || d.device}</h2>
+          <span class="badge ${badgeClass(d.state)}">${d.state}</span>
+        </div>
+        <dl class="detail-grid">
+          <dt>Device</dt><dd style="font-family: monospace;">${d.device}</dd>
+            <dt>Brand</dt><dd>${d.brand || 'Unknown'}</dd>
+            <dt>Model</dt><dd>${d.model || d.name || 'Unknown'}</dd>
+            <dt>Media</dt><dd>${d.media_types?.join(', ') || 'Unknown'}</dd>
+            <dt>Speed</dt><dd>${d.speed ? `${d.speed}x CD read` : 'Unknown'}</dd>
+            <dt>Firmware</dt><dd>${d.revision || 'Unknown'}</dd>
+           <dt>Current Disc</dt><dd>${d.disc_label || 'No disc'}</dd>
+           <dt>Session</dt><dd>${d.current_session_id || 'None'}</dd>
+         </dl>
+         <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center;">
+          <button class="btn btn-sm" onclick="ejectDrive('${d.device}')" ${d.state === 'ejecting' ? 'disabled' : ''}>Open / Close Tray</button>
+          ${d.state === 'ejecting' ? `<button class="btn btn-sm" onclick="loadDrives()">Refresh</button>` : ''}
+          ${d.state === 'ripping' ? `<span style="color: var(--text-dim); font-size: 13px;">Ripping in progress...</span>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function ejectDrive(device) {
+    try {
+      const response = await fetch('/api/drives/' + encodeURIComponent(device) + '/eject', { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to eject drive');
+      toast('Opening or closing tray...');
+      setTimeout(loadDrives, 2000);
+    } catch (error) {
+      toast(error.message || 'Unable to eject drive', 'error');
+      loadDrives();
+    }
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+    if (bytes < 1024 ** 4) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+    return `${(bytes / 1024 ** 4).toFixed(1)} TB`;
+  }
+
+  async function loadStorage() {
+    const el = document.getElementById('storage-grid');
+    try {
+      const res = await fetch('/api/storage');
+      if (!res.ok) throw new Error('Unable to load storage information');
+      const data = await res.json();
+      const volumes = data.volumes || [];
+      const unavailable = volumes.find(v => v.unavailable)?.unavailable || [];
+      const available = volumes.filter(v => !v.unavailable);
+
+      el.innerHTML = available.map(v => `
+        <div class="card">
+          <div class="card-header"><h2>${v.paths.map(p => p.label).join(' / ')}</h2></div>
+          <div style="font-size: 24px; font-weight: 600;">${formatBytes(v.free_bytes)} free</div>
+          <div style="color: var(--text-dim); font-size: 13px; margin-top: 4px;">of ${formatBytes(v.total_bytes)}</div>
+          <dl class="detail-grid" style="margin-top: 14px;">
+            ${v.paths.map(p => `<dt>${p.label}</dt><dd style="font-family: monospace; overflow-wrap: anywhere;">${p.path}</dd>`).join('')}
+          </dl>
+        </div>
+      `).join('');
+
+      if (unavailable.length) {
+        el.innerHTML += unavailable.map(p => `
+          <div class="card">
+            <div class="card-header"><h2>${p.label}</h2><span class="badge badge-failed">Unavailable</span></div>
+            <div style="font-family: monospace; overflow-wrap: anywhere;">${p.path}</div>
+            <div style="color: var(--text-dim); font-size: 13px; margin-top: 8px;">${p.error}</div>
+          </div>
+        `).join('');
+      }
+      if (!available.length && !unavailable.length) el.innerHTML = '<div class="card empty">No storage paths configured.</div>';
+    } catch (error) {
+      el.innerHTML = `<div class="card empty">${error.message || 'Unable to load storage information'}</div>`;
+    }
+  }
+
+  loadDrives();
+  loadStorage();
+  window.addEventListener('discfoundry-event', () => loadDrives());
+  setInterval(loadDrives, 5000);
+  setInterval(loadStorage, 30000);
+</script>
+{% endblock %}

@@ -1,0 +1,12 @@
+{
+  "tv": {
+    "results": [
+      {"id": 73375, "name": "Tom Clancy's Jack Ryan", "first_air_date": "2018-08-31"}
+    ]
+  },
+  "movie": {
+    "results": [
+      {"id": 343611, "title": "Jack Reacher: Never Go Back", "release_date": "2016-10-20"}
+    ]
+  }
+}

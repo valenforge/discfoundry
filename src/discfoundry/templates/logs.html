@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Logs - DiscFoundry{% endblock %}
+{% block nav_logs %}active{% endblock %}
+
+{% block content %}
+<div class="logs-heading">
+  <div>
+    <p class="eyebrow">Diagnostics</p>
+    <h1>Logs</h1>
+    <p>Inspect application activity by service.</p>
+  </div>
+   <div style="display: flex; gap: 8px;"><button class="btn" type="button" onclick="loadLogs()">Refresh</button><button id="clear-logs-button" class="btn btn-danger" type="button" onclick="clearLogs()">Clear logs</button></div>
+</div>
+
+<div class="logs-layout">
+  <aside class="logs-sidebar">
+    <p class="sidebar-label">Log streams</p>
+    <div id="log-categories"><div class="empty">Loading...</div></div>
+  </aside>
+  <section class="log-viewer">
+    <div class="log-viewer-header"><div><p class="eyebrow" id="log-kicker">Select a stream</p><h2 id="log-title">Application logs</h2></div><span id="log-count" class="log-count"></span></div>
+    <pre id="log-output" class="log-output"><span class="empty">Select a log stream to view entries.</span></pre>
+  </section>
+</div>
+<dialog id="clear-logs-dialog" class="clear-logs-dialog">
+  <div class="dialog-header"><div><p class="eyebrow">Destructive action</p><h2>Clear application logs?</h2></div><button class="modal-close" type="button" onclick="closeClearLogsDialog()" aria-label="Close">&times;</button></div>
+  <p>This removes the current logfile, rotated logfiles, and all log streams from this view.</p>
+  <div class="dialog-actions"><button class="btn" type="button" onclick="closeClearLogsDialog()">Cancel</button><button class="btn btn-danger" type="button" onclick="confirmClearLogs()">Clear logs</button></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .logs-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+  .logs-heading h1 { font-family: var(--font-heading); font-size: 27px; }
+  .logs-heading p:last-child { color: var(--text-dim); font-size: 13px; margin-top: 7px; }
+  .eyebrow { color: var(--accent-hover); font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 8px; }
+  .logs-layout { display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .logs-sidebar, .log-viewer { background: var(--card-background); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .logs-sidebar { padding: 14px; position: sticky; top: 82px; }
+  .sidebar-label { color: var(--text-dim); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; padding: 4px 10px 10px; }
+  .log-nav { width: 100%; display: flex; justify-content: space-between; gap: 12px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-dim); cursor: pointer; padding: 10px; text-align: left; }
+  .log-nav:hover { background: var(--bg-card-hover); color: var(--text); }
+  .log-nav.active { background: var(--active-background); border-color: var(--active-border); color: var(--text); }
+  .log-nav-name { font-size: 13px; font-weight: 600; }
+  .log-nav-count, .log-count { color: var(--text-dim); font-size: 11px; }
+  .log-viewer { min-width: 0; overflow: hidden; }
+  .log-viewer-header { align-items: center; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; padding: 19px 20px 16px; }
+  .log-viewer-header h2 { color: var(--silver); font-family: var(--font-heading); font-size: 16px; }
+  .log-output { background: var(--log-background); color: var(--log-text); font: 12px/1.7 'SFMono-Regular', Consolas, monospace; max-height: 650px; min-height: 420px; overflow: auto; padding: 18px 20px; white-space: pre-wrap; word-break: break-word; }
+  .log-output .empty { display: block; padding: 50px 0; }
+  .clear-logs-dialog { background: var(--modal-background); border: 1px solid var(--red); border-radius: var(--radius); box-shadow: var(--modal-shadow); color: var(--text); margin: auto; max-width: 460px; padding: 22px; width: calc(100% - 40px); }
+  .clear-logs-dialog::backdrop { background: var(--modal-backdrop); }
+  .dialog-header { align-items: flex-start; display: flex; justify-content: space-between; }
+  .dialog-header h2 { color: var(--silver); font-family: var(--font-heading); font-size: 18px; }
+  .modal-close { background: transparent; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); cursor: pointer; font-size: 21px; height: 30px; line-height: 24px; width: 30px; }
+  .modal-close:hover { color: var(--text); border-color: var(--silver); }
+  .clear-logs-dialog > p { color: var(--text-dim); font-size: 13px; line-height: 1.6; margin: 18px 0; }
+  .dialog-actions { display: flex; gap: 9px; justify-content: flex-end; }
+  @media (max-width: 700px) { .logs-heading { align-items: flex-start; flex-direction: column; } .logs-heading .btn { width: 100%; justify-content: center; } .logs-layout { grid-template-columns: 1fr; } .logs-sidebar { position: static; } .log-output { min-height: 320px; } }
+</style>
+<script>
+  let selectedCategory = '';
+
+  async function loadLogs() {
+    const resp = await fetch('/api/logs');
+    const data = await resp.json();
+    const el = document.getElementById('log-categories');
+    if (!data.categories.length) {
+      selectedCategory = '';
+      el.innerHTML = '<div class="empty">No logs yet.</div>';
+      document.getElementById('log-kicker').textContent = 'Select a stream';
+      document.getElementById('log-title').textContent = 'Application logs';
+      document.getElementById('log-count').textContent = '';
+      document.getElementById('log-output').innerHTML = '<span class="empty">No log streams.</span>';
+      return;
+    }
+    if (!selectedCategory || !data.categories.some(item => item.name === selectedCategory)) selectedCategory = data.categories[0].name;
+    el.innerHTML = data.categories.map(item => `<button class="log-nav ${item.name === selectedCategory ? 'active' : ''}" onclick="selectLog('${item.name}')"><span class="log-nav-name">${item.name}</span><span class="log-nav-count">${item.count}</span></button>`).join('');
+    await selectLog(selectedCategory);
+  }
+
+  async function selectLog(category) {
+    selectedCategory = category;
+    document.querySelectorAll('.log-nav').forEach(item => item.classList.toggle('active', item.querySelector('.log-nav-name').textContent === category));
+    const resp = await fetch('/api/logs/' + encodeURIComponent(category));
+    const data = await resp.json();
+    document.getElementById('log-kicker').textContent = 'Log stream';
+    document.getElementById('log-title').textContent = category;
+    document.getElementById('log-count').textContent = `${data.lines.length} entries`;
+    const output = document.getElementById('log-output');
+    output.textContent = data.lines.length ? data.lines.join('\n') : 'No entries in this stream.';
+    output.scrollTop = output.scrollHeight;
+  }
+
+  async function clearLogs() {
+    document.getElementById('clear-logs-dialog').showModal();
+  }
+
+  function closeClearLogsDialog() {
+    document.getElementById('clear-logs-dialog').close();
+  }
+
+  async function confirmClearLogs() {
+    closeClearLogsDialog();
+    const button = document.getElementById('clear-logs-button');
+    if (button) { button.disabled = true; button.textContent = 'Clearing...'; }
+    try {
+      const resp = await fetch('/api/logs/clear', { method: 'POST' });
+      if (!resp.ok) throw new Error('Unable to clear logs');
+      selectedCategory = '';
+      await loadLogs();
+      toast('Logs cleared', 'success');
+    } catch (error) {
+      toast(error.message || 'Unable to clear logs', 'error');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'Clear logs'; }
+    }
+  }
+
+  loadLogs();
+  setInterval(loadLogs, 10000);
+</script>
+{% endblock %}

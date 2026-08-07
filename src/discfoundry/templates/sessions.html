@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Sessions - DiscFoundry{% endblock %}
+{% block nav_sessions %}active{% endblock %}
+
+{% block content %}
+<div class="card-header" style="margin-bottom: 20px;">
+  <h2 style="font-size: 20px;">Disc Sessions</h2>
+  <button class="btn btn-primary" onclick="createSession()">New Session</button>
+</div>
+
+<div class="card">
+  <div id="sessions-list">
+    <div class="empty">Loading...</div>
+  </div>
+</div>
+
+<div id="abort-modal" class="modal-backdrop" hidden>
+  <div class="session-modal" role="dialog" aria-modal="true" aria-labelledby="abort-modal-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Session control</p><h2 id="abort-modal-title">Abort session?</h2></div>
+      <button type="button" class="modal-close" onclick="closeAbortModal()" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-copy">This stops all scanning and ripping activity for this session. Any unfinished titles will be skipped.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeAbortModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="confirmAbortSession()">Abort Session</button>
+    </div>
+  </div>
+</div>
+<div id="delete-session-modal" class="modal-backdrop" hidden>
+  <div class="session-modal" role="dialog" aria-modal="true" aria-labelledby="delete-session-modal-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Destructive action</p><h2 id="delete-session-modal-title">Delete session?</h2></div>
+      <button type="button" class="modal-close" onclick="closeDeleteSessionModal()" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-copy">This permanently removes the session, titles, events, rip attempts, metadata, and job history. Media files are not deleted.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeDeleteSessionModal()">Cancel</button>
+      <button type="button" class="btn btn-danger" onclick="confirmDeleteSession()">Delete Session</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .session-actions { text-align: right; white-space: nowrap; width: 1%; }
+  .session-delete { padding: 5px 8px; }
+  .session-delete img { height: 15px; width: 15px; }
+  .modal-backdrop { align-items: center; background: var(--modal-backdrop); display: flex; inset: 0; justify-content: center; padding: 20px; position: fixed; z-index: 200; }
+  .modal-backdrop[hidden] { display: none; }
+  .session-modal { background: var(--modal-background); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--modal-shadow); max-width: 470px; padding: 22px; width: 100%; }
+  .modal-header { align-items: flex-start; display: flex; justify-content: space-between; }
+  .eyebrow { color: var(--accent-hover); font-size: 11px; font-weight: 700; letter-spacing: 1.4px; margin-bottom: 8px; text-transform: uppercase; }
+  .modal-header h2 { color: var(--silver); font-family: var(--font-heading); font-size: 18px; }
+  .modal-close { background: transparent; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); cursor: pointer; font-size: 21px; height: 30px; line-height: 24px; width: 30px; }
+  .modal-close:hover { color: var(--text); border-color: var(--silver); }
+  .modal-copy { color: var(--text-dim); font-size: 13px; line-height: 1.6; margin: 18px 0; }
+  .modal-actions { display: flex; gap: 9px; justify-content: flex-end; margin-top: 19px; }
+</style>
+<script>
+  let pendingAbortSessionId = null;
+  let pendingDeleteSessionId = null;
+
+  async function loadSessions() {
+    const res = await fetch('/api/sessions');
+    const sessions = await res.json();
+    const el = document.getElementById('sessions-list');
+
+    if (sessions.length === 0) {
+      el.innerHTML = '<div class="empty">No sessions yet. Click "New Session" to manually start.</div>';
+      return;
+    }
+
+    el.innerHTML = `<table>
+      <thead><tr><th>ID</th><th>Disc Title</th><th>Drive</th><th>State</th><th>Created</th><th class="session-actions"></th></tr></thead>
+      <tbody>${sessions.map(s => `<tr class="title-row" onclick="location.href='/sessions/${s.id}'">
+        <td style="font-family: monospace; font-size: 12px; color: var(--text-dim);">${s.id.slice(0, 8)}</td>
+        <td>${s.disc_title || 'Scanning...'}</td>
+         <td>${s.drive_device ? `<a href="/drives" onclick="event.stopPropagation()">${s.drive_device}</a>` : '-'}</td>
+        <td><span class="badge ${badgeClass(displayState(s.state))}">${displayState(s.state)}</span></td>
+        <td style="color: var(--text-dim); font-size: 13px;">${s.created_at ? new Date(s.created_at).toLocaleString() : '-'}</td>
+        <td class="session-actions">${s.can_abort ? `<button class="btn btn-primary" onclick="event.stopPropagation(); abortSession('${s.id}')">Abort</button>` : ''} <button class="btn btn-danger session-delete" onclick="event.stopPropagation(); deleteSession('${s.id}');" aria-label="Delete session"><img src="/static/trash.svg" alt=""></button></td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  async function abortSession(sessionId) {
+    pendingAbortSessionId = sessionId;
+    document.getElementById('abort-modal').hidden = false;
+  }
+
+  function closeAbortModal() {
+    pendingAbortSessionId = null;
+    document.getElementById('abort-modal').hidden = true;
+  }
+
+  async function confirmAbortSession() {
+    const sessionId = pendingAbortSessionId;
+    closeAbortModal();
+    if (!sessionId) return;
+    const res = await fetch('/api/sessions/' + sessionId + '/abort', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      toast('Session aborted');
+      loadSessions();
+    } else {
+      toast(data.error || 'Unable to abort session', 'error');
+    }
+  }
+
+  function deleteSession(sessionId) {
+    pendingDeleteSessionId = sessionId;
+    document.getElementById('delete-session-modal').hidden = false;
+  }
+
+  function closeDeleteSessionModal() {
+    pendingDeleteSessionId = null;
+    document.getElementById('delete-session-modal').hidden = true;
+  }
+
+  async function confirmDeleteSession() {
+    const sessionId = pendingDeleteSessionId;
+    closeDeleteSessionModal();
+    if (!sessionId) return;
+    const res = await fetch('/api/sessions/' + sessionId, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.ok) {
+      toast('Session deleted');
+      loadSessions();
+    } else {
+      toast(data.error || 'Unable to delete session', 'error');
+    }
+  }
+
+  async function createSession() {
+    const res = await fetch('/api/sessions', { method: 'POST' });
+    const data = await res.json();
+    if (data.error) {
+      toast(data.error, 'error');
+    } else {
+      toast('Session created, scanning disc...');
+      setTimeout(() => location.href = '/sessions/' + data.session_id, 1000);
+    }
+  }
+
+  loadSessions();
+  window.addEventListener('discfoundry-event', () => loadSessions());
+</script>
+{% endblock %}

@@ -1,0 +1,42 @@
+services:
+  discfoundry:
+    image: "${DISCFOUNDRY_IMAGE:-ghcr.io/valenforge/discfoundry:latest}"
+    container_name: discfoundry
+    restart: unless-stopped
+    init: true
+    privileged: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${DISCFOUNDRY_WEB_PORT:-8320}:8320"
+    environment:
+      DISCFOUNDRY_CONTAINERIZED: "true"
+      DISCFOUNDRY_DATA_DIR: /data
+      DISCFOUNDRY_WEB_HOST: 0.0.0.0
+      DISCFOUNDRY_WEB_PORT: 8320
+      DISCFOUNDRY_NOTIFICATIONS_ENABLED: "true"
+      DISCFOUNDRY_HOST_DATA_DIR: "${DISCFOUNDRY_DATA_PATH:-${HOME}/discfoundry}"
+      DISCFOUNDRY_DESKTOP_UID: "${DISCFOUNDRY_DESKTOP_UID:-1000}"
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/dbus/system_bus_socket
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/${DISCFOUNDRY_DESKTOP_UID:-1000}/bus"
+    volumes:
+      - "${DISCFOUNDRY_DATA_PATH:-${HOME}/discfoundry}:/data"
+      # Keep the host data path visible at its original path for notification icons.
+      - "${DISCFOUNDRY_DATA_PATH:-${HOME}/discfoundry}:${DISCFOUNDRY_DATA_PATH:-${HOME}/discfoundry}"
+      - "${DISCFOUNDRY_MEDIA_PATH:-/mnt/truenas/media}:/mnt/truenas/media"
+      - "${DISCFOUNDRY_MAKEMKV_CONFIG_PATH:-${HOME}/discfoundry/.MakeMKV}:/root/.MakeMKV"
+      - "/dev:/dev"
+      - "/run/udev:/run/udev:ro"
+      - "/run/dbus/system_bus_socket:/run/dbus/system_bus_socket"
+      - "${DISCFOUNDRY_RUNTIME_DIR:-/run/user/1000}/bus:/run/user/${DISCFOUNDRY_DESKTOP_UID:-1000}/bus"
+      # Use the host timezone for application logs and scheduled work.
+      - "/etc/localtime:/etc/localtime:ro"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8320/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

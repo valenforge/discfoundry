@@ -1,0 +1,1001 @@
+{% extends "base.html" %}
+{% block title %}Session - DiscFoundry{% endblock %}
+{% block nav_sessions %}active{% endblock %}
+
+{% block content %}
+<div id="session-header" style="margin-bottom: 20px;">
+  <h2 style="font-size: 20px;">Loading...</h2>
+</div>
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+  <div>
+    <div class="card" style="margin-bottom: 20px;">
+      <div class="card-header">
+        <h2>Titles</h2>
+        <div id="title-card-actions"></div>
+      </div>
+      <div id="titles-table">
+        <div class="empty">Loading...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Event Log</h2>
+      </div>
+      <div class="event-list" id="event-log">
+        <div class="empty">No events.</div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card" id="title-detail" style="display: none;">
+      <div class="card-header">
+        <h2 id="detail-title">Title Detail</h2>
+      </div>
+      <div id="detail-content"></div>
+    </div>
+
+    <div class="card" id="llm-explanation" style="display: none; margin-top: 20px;">
+      <div class="card-header">
+        <h2>LLM Explanation</h2>
+        <button class="btn btn-sm" onclick="document.getElementById('llm-explanation').style.display='none'">Close</button>
+      </div>
+      <div id="llm-explanation-content" style="font-size: 14px; line-height: 1.6; white-space: pre-wrap;"></div>
+    </div>
+  </div>
+</div>
+<div id="tmdb-modal" class="modal-backdrop" hidden>
+  <div class="tmdb-modal" role="dialog" aria-modal="true" aria-labelledby="tmdb-modal-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Metadata correction</p><h2 id="tmdb-modal-title">Choose a TMDB title</h2></div>
+      <button type="button" class="modal-close" onclick="closeTmdbModal()" aria-label="Close">&times;</button>
+    </div>
+    <div class="tmdb-search-row"><input id="tmdb-search-input" class="form-input" placeholder="Search shows or movies" autocomplete="off" onkeydown="if (event.key === 'Enter') { event.preventDefault(); searchTmdb(); }"><button class="btn btn-primary" onclick="searchTmdb()">Search</button></div>
+    <div id="tmdb-results" class="tmdb-results"><div class="empty">Search for a show or movie.</div></div>
+    <label id="tmdb-season-field" class="form-field tmdb-season-field" hidden><span>Season</span><span class="select-wrap"><select id="tmdb-season-select" class="form-input"><option value="">Use detected season</option></select></span></label>
+    <div class="modal-actions"><button type="button" class="btn" onclick="closeTmdbModal()">Cancel</button><button id="tmdb-set-title-button" type="button" class="btn btn-primary" onclick="setSelectedTmdbTitle()" disabled>Set Title</button></div>
+  </div>
+</div>
+<div id="metadata-ranking-modal" class="modal-backdrop" hidden>
+  <div class="tmdb-modal" role="dialog" aria-modal="true" aria-labelledby="metadata-ranking-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Metadata ranking</p><h2 id="metadata-ranking-title">Review provider candidates</h2></div>
+      <button type="button" class="modal-close" onclick="closeMetadataRanking()" aria-label="Close">&times;</button>
+    </div>
+    <div id="metadata-ranking-list" class="tmdb-results"><div class="empty">Loading candidates...</div></div>
+    <div class="modal-actions"><button type="button" class="btn" onclick="closeMetadataRanking()">Cancel</button><button id="metadata-ranking-accept" type="button" class="btn btn-primary" onclick="acceptMetadataRanking()" disabled>Use selected title</button></div>
+  </div>
+</div>
+<div id="episode-review-modal" class="modal-backdrop" hidden>
+  <div class="tmdb-modal episode-review-modal" role="dialog" aria-modal="true" aria-labelledby="episode-review-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Episode review</p><h2 id="episode-review-title">Review episode assignments</h2></div>
+      <button type="button" class="modal-close" onclick="closeEpisodeReview()" aria-label="Close">&times;</button>
+    </div>
+    <div class="episode-review-toolbar"><p class="review-help">Candidates are sorted by episode number. Confirm or change each assignment before applying.</p><label>Filter episodes <input id="episode-review-filter" class="episode-review-filter" type="search" placeholder="S06 or S06E01" autocomplete="off" oninput="renderEpisodeReview()"></label><label title="Allow assignments even when automatic season or runtime detection disagrees"><input id="episode-review-override-detection" type="checkbox" onchange="renderEpisodeReview()"> Override automatic detection</label><label title="Include episode candidates from every season instead of only the detected season"><input id="episode-review-all-seasons" type="checkbox" onchange="renderEpisodeReview()"> Show all seasons</label><button id="episode-review-show-excluded" type="button" class="btn btn-sm" onclick="toggleExcludedEpisodes()"></button></div>
+    <div id="episode-review-list" class="episode-review-list"></div>
+    <div class="modal-actions"><button type="button" class="btn" onclick="closeEpisodeReview()">Cancel</button><button type="button" class="btn btn-primary" onclick="applyEpisodeReview()">Apply assignments</button></div>
+  </div>
+</div>
+<div id="preview-modal" class="modal-backdrop" hidden>
+  <div class="tmdb-modal preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Transcode preview</p><h2 id="preview-title">Title preview</h2></div>
+      <button type="button" class="modal-close" onclick="closePreview()" aria-label="Close">&times;</button>
+    </div>
+    <video id="preview-video" class="preview-video" controls preload="metadata"></video>
+    <div class="preview-controls" aria-label="Preview controls">
+      <button type="button" class="btn btn-sm transport-btn" onclick="seekPreview(-30)" aria-label="Back 30 seconds" title="Back 30 seconds"><img src="/static/rewind-30.svg" alt=""></button>
+      <button type="button" class="btn btn-sm transport-btn" onclick="seekPreview(-10)" aria-label="Back 10 seconds" title="Back 10 seconds"><img src="/static/rewind-10.svg" alt=""></button>
+      <button type="button" class="btn btn-sm transport-btn" onclick="seekPreview(10)" aria-label="Forward 10 seconds" title="Forward 10 seconds"><img src="/static/forward-10.svg" alt=""></button>
+      <button type="button" class="btn btn-sm transport-btn" onclick="seekPreview(30)" aria-label="Forward 30 seconds" title="Forward 30 seconds"><img src="/static/forward-30.svg" alt=""></button>
+      <label>Speed <select id="preview-speed" class="form-input" onchange="setPreviewSpeed(this.value)"><option value="1">1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>
+    </div>
+  </div>
+</div>
+<div id="abort-modal" class="modal-backdrop" hidden>
+  <div class="session-modal" role="dialog" aria-modal="true" aria-labelledby="abort-modal-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Session control</p><h2 id="abort-modal-title">Abort session?</h2></div>
+      <button type="button" class="modal-close" onclick="closeAbortModal()" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-copy">This stops all scanning and ripping activity for this session. Any unfinished titles will be skipped.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeAbortModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="confirmAbortSession()">Abort Session</button>
+    </div>
+  </div>
+</div>
+<div id="delete-transcode-modal" class="modal-backdrop" hidden>
+  <div class="session-modal" role="dialog" aria-modal="true" aria-labelledby="delete-transcode-modal-title">
+    <div class="modal-header">
+      <div><p class="eyebrow">Destructive action</p><h2 id="delete-transcode-modal-title">Delete transcode?</h2></div>
+      <button type="button" class="modal-close" onclick="closeDeleteTranscodeModal()" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-copy">This deletes the unpublished transcode output and keeps the database history. A completed transcode may have already removed its source rip, so re-ripping may be required.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeDeleteTranscodeModal()">Cancel</button>
+      <button id="confirm-delete-transcode-button" type="button" class="btn btn-danger" onclick="confirmDeleteTranscode()">Delete transcode</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .session-identity { align-items: center; display: flex; gap: 14px; }
+  .preview-modal { max-width: 960px; width: min(960px, 95vw); }
+  .preview-video { background: #050607; border: 1px solid var(--border); border-radius: 6px; display: block; max-height: 68vh; width: 100%; }
+  .preview-controls { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .preview-controls label { align-items: center; display: inline-flex; gap: 6px; margin-left: auto; }
+  .preview-controls select { min-width: 70px; padding: 5px 8px; }
+  .icon-btn, .transport-btn { align-items: center; display: inline-flex; justify-content: center; padding: 5px 8px; }
+  .icon-btn img { height: 15px; width: 15px; }
+  .transport-btn img { height: 18px; width: 24px; }
+  .session-poster { border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); height: 96px; object-fit: cover; width: 64px; }
+  .modal-backdrop { align-items: center; background: var(--modal-backdrop); display: flex; inset: 0; justify-content: center; padding: 20px; position: fixed; z-index: 200; }
+  .modal-backdrop[hidden] { display: none; }
+  .tmdb-modal { background: var(--modal-background); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--modal-shadow); max-width: 560px; padding: 22px; width: 100%; }
+  .modal-header { align-items: flex-start; display: flex; justify-content: space-between; }
+  .modal-header h2 { color: var(--silver); font-family: var(--font-heading); font-size: 18px; }
+  .modal-close { background: transparent; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); cursor: pointer; font-size: 21px; height: 30px; line-height: 24px; width: 30px; }
+  .modal-close:hover { color: var(--text); border-color: var(--silver); }
+  .eyebrow { color: var(--accent-hover); font-size: 11px; font-weight: 700; letter-spacing: 1.4px; margin-bottom: 8px; text-transform: uppercase; }
+  .session-modal { background: var(--modal-background); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--modal-shadow); max-width: 470px; padding: 22px; width: 100%; }
+  .session-modal h2 { color: var(--silver); font-family: var(--font-heading); font-size: 18px; }
+  .modal-copy { color: var(--text-dim); font-size: 13px; line-height: 1.6; margin: 18px 0; }
+  .modal-actions { display: flex; gap: 9px; justify-content: flex-end; margin-top: 19px; }
+  .tmdb-search-row { display: flex; gap: 8px; margin: 18px 0; }
+  .tmdb-results { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+  .tmdb-result { background: var(--button-background); border: 1px solid var(--border); border-radius: 6px; color: var(--text); cursor: pointer; padding: 12px; text-align: left; }
+   .tmdb-result:hover, .tmdb-result.selected { background: var(--active-background); border-color: var(--accent); }
+   .tmdb-season-field { align-items: center; display: flex; gap: 12px; margin-top: 16px; }
+   .tmdb-season-field > span:first-child { color: var(--text-dim); font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; }
+   .select-wrap { color: var(--text); font-size: 13px; font-weight: 400; letter-spacing: normal; min-width: 0; position: relative; text-transform: none; }
+   .select-wrap::after { border-bottom: 1px solid var(--accent-hover); border-right: 1px solid var(--accent-hover); content: ''; height: 7px; pointer-events: none; position: absolute; right: 13px; top: 50%; transform: translateY(-65%) rotate(45deg); width: 7px; }
+   .tmdb-season-field select { appearance: none; background: var(--button-background); border: 1px solid var(--border); border-radius: 6px; color: var(--text); cursor: pointer; font: inherit; font-size: 12px; min-width: 255px; padding: 9px 36px 9px 12px; }
+   .tmdb-season-field select:hover, .tmdb-season-field select:focus { border-color: var(--accent); outline: none; }
+   .tmdb-season-field select:focus { box-shadow: 0 0 0 2px var(--focus-ring); }
+   .tmdb-season-field option { background: var(--button-background); color: var(--text); }
+   @media (max-width: 520px) { .tmdb-season-field { align-items: stretch; flex-direction: column; gap: 6px; } .tmdb-season-field select { min-width: 0; width: 100%; } }
+  .episode-review-modal { max-width: 760px; }
+  .episode-review-toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 12px 16px; justify-content: space-between; }
+  .episode-review-toolbar label { color: var(--text-dim); font-size: 12px; white-space: nowrap; }
+  .episode-review-filter { background: var(--modal-background); border: 1px solid var(--border); border-radius: 4px; color: var(--text); margin-left: 5px; padding: 6px 8px; width: 120px; }
+  .review-help { color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+   .episode-review-list { display: grid; gap: 10px; margin-top: 16px; max-height: 440px; overflow-x: hidden; overflow-y: auto; }
+   .episode-review-row { align-items: center; background: var(--button-background); border: 1px solid var(--border); border-radius: 6px; cursor: grab; display: grid; gap: 12px; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 2fr) auto; min-width: 0; padding: 10px; }
+   .episode-review-row:active { cursor: grabbing; }
+   .episode-review-row.excluded { opacity: .45; }
+   .episode-review-name { color: var(--silver); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   .episode-review-number { color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+   .episode-review-select { background: var(--modal-background); border: 1px solid var(--border); border-radius: 4px; color: var(--text); min-width: 0; padding: 8px; width: 100%; }
+   .episode-review-drop-zone { border: 1px dashed transparent; border-radius: 4px; height: 8px; margin-bottom: -6px; }
+   .episode-review-drop-zone:focus, .episode-review-drop-zone:hover { border-color: var(--accent); }
+   .episode-review-remove { align-items: center; background: transparent; border: 1px solid transparent; border-radius: 4px; color: var(--text-dim); cursor: pointer; display: inline-flex; height: 28px; justify-content: center; padding: 5px; width: 28px; }
+   .episode-review-remove:hover { background: var(--danger-background); border-color: var(--red); color: var(--danger-text); }
+   .episode-review-remove img { height: 14px; width: 14px; }
+  .operation-progress { min-width: 110px; }
+  .operation-progress-bar { background: var(--active-background); border: 1px solid var(--border); border-radius: 999px; height: 6px; overflow: hidden; }
+  .operation-progress-fill { height: 100%; transition: width .3s ease; }
+  .operation-progress-fill.rip { background: var(--orange); }
+  .operation-progress-fill.transcode { background: var(--accent); }
+  .operation-progress-label { color: var(--text-dim); display: block; font-size: 11px; margin-top: 4px; white-space: nowrap; }
+  .operation-progress-label.rip { color: var(--orange-glow); }
+  .operation-progress-label.transcode { color: var(--accent-hover); }
+  .title-actions { align-items: center; display: flex; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+  .title-actions .btn { flex-shrink: 0; }
+</style>
+<script>
+const sessionId = '{{ session_id }}';
+let sessionData = null;
+let episodeReviewOptions = null;
+let episodeReviewSelections = {};
+let episodeReviewExclusions = {};
+let episodeReviewShowExcluded = false;
+let episodeReviewOrder = [];
+let summaryInProgress = false;
+let whyWaitingInProgress = false;
+let selectedTmdbCandidate = null;
+let selectedMetadataCandidate = null;
+let pendingDeleteTranscodeId = null;
+let pendingPreviewSeek = null;
+const explanationInProgress = new Set();
+const publishInProgress = new Set();
+
+function openTmdbModal() {
+  document.getElementById('tmdb-modal').hidden = false;
+  document.getElementById('tmdb-search-input').focus();
+}
+
+function closeTmdbModal() {
+  document.getElementById('tmdb-modal').hidden = true;
+  selectedTmdbCandidate = null;
+  document.getElementById('tmdb-set-title-button').disabled = true;
+  document.getElementById('tmdb-season-field').hidden = true;
+}
+
+function closeMetadataRanking() {
+  document.getElementById('metadata-ranking-modal').hidden = true;
+  selectedMetadataCandidate = null;
+}
+
+async function openMetadataRanking() {
+  const modal = document.getElementById('metadata-ranking-modal');
+  const list = document.getElementById('metadata-ranking-list');
+  modal.hidden = false;
+  list.innerHTML = '<div class="empty">Ranking candidates...</div>';
+  selectedMetadataCandidate = null;
+  document.getElementById('metadata-ranking-accept').disabled = true;
+  try {
+    const response = await fetch('/api/sessions/' + sessionId + '/metadata-ranking', { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'Unable to rank metadata');
+    list.innerHTML = data.candidates.length ? data.candidates.map((candidate, index) => `
+      <button class="tmdb-result" data-ranking-index="${index}" onclick="selectMetadataCandidate(this, ${index})">
+        <strong>${escapeHtml(candidate.title || 'Untitled')}</strong>${candidate.year ? ' (' + candidate.year + ')' : ''}
+        <span style="float:right">${Math.round((candidate.score || 0) * 100)}%</span><br>
+        <small>${candidate.media_type === 'tv' ? 'TV show' : 'Movie'} · ${escapeHtml(candidate.matched_evidence || '')}</small>
+      </button>`).join('') : '<div class="empty">No provider candidates found.</div>';
+    window.metadataRankingData = data;
+  } catch (error) {
+    list.innerHTML = `<div class="empty">${escapeHtml(error.message || 'Unable to rank metadata')}</div>`;
+  }
+}
+
+function selectMetadataCandidate(button, index) {
+  selectedMetadataCandidate = window.metadataRankingData.candidates[index];
+  document.querySelectorAll('#metadata-ranking-list .tmdb-result').forEach(item => item.classList.remove('selected'));
+  button.classList.add('selected');
+  document.getElementById('metadata-ranking-accept').disabled = false;
+}
+
+async function acceptMetadataRanking() {
+  const candidate = selectedMetadataCandidate;
+  if (!candidate) return;
+  const response = await fetch('/api/sessions/' + sessionId + '/metadata-ranking/accept', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tmdb_id: candidate.tmdb_id, media_type: candidate.media_type, title: candidate.title }),
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) { toast(result.detail || result.error || 'Unable to apply metadata', 'error'); return; }
+  closeMetadataRanking();
+  toast(result.accepted_recommendation ? 'Recommendation accepted' : 'Correction recorded');
+  loadSession();
+}
+
+async function searchTmdb() {
+  const query = document.getElementById('tmdb-search-input').value.trim();
+  const results = document.getElementById('tmdb-results');
+  if (!query) return;
+  selectedTmdbCandidate = null;
+  document.getElementById('tmdb-set-title-button').disabled = true;
+  results.innerHTML = '<div class="empty">Searching TMDB...</div>';
+  const response = await fetch('/api/tmdb/search?query=' + encodeURIComponent(query));
+  const candidates = await response.json();
+  results.replaceChildren();
+  if (!candidates.length) {
+    results.innerHTML = '<div class="empty">No TMDB matches found.</div>';
+    return;
+  }
+  candidates.forEach(candidate => {
+    const button = document.createElement('button');
+    button.className = 'tmdb-result';
+    button.textContent = `${candidate.title || 'Untitled'}${candidate.year ? ' (' + candidate.year + ')' : ''} - ${candidate.media_type === 'tv' ? 'TV show' : 'Movie'}`;
+     button.onclick = () => selectTmdbCandidate(button, candidate);
+     results.appendChild(button);
+   });
+}
+
+function selectTmdbCandidate(button, candidate) {
+  selectedTmdbCandidate = candidate;
+  document.querySelectorAll('.tmdb-result').forEach(result => result.classList.remove('selected'));
+  button.classList.add('selected');
+  document.getElementById('tmdb-set-title-button').disabled = false;
+  const seasonField = document.getElementById('tmdb-season-field');
+  seasonField.hidden = candidate.media_type !== 'tv';
+  if (candidate.media_type === 'tv') loadTmdbSeasons(candidate.tmdb_id);
+}
+
+async function loadTmdbSeasons(tmdbId) {
+  const select = document.getElementById('tmdb-season-select');
+  select.innerHTML = '<option value="">Loading seasons...</option>';
+  try {
+    const response = await fetch('/api/tmdb/tv/' + encodeURIComponent(tmdbId) + '/seasons');
+    const seasons = await response.json();
+    select.innerHTML = '<option value="">Use detected season</option>' + seasons.map(season =>
+      `<option value="${season.season_number}">Season ${season.season_number}: ${escapeHtml(season.name || '')} (${season.episode_count} episodes)</option>`
+    ).join('');
+  } catch (error) {
+    select.innerHTML = '<option value="">Unable to load seasons</option>';
+  }
+}
+
+async function setSelectedTmdbTitle() {
+  const candidate = selectedTmdbCandidate;
+  if (!candidate) return;
+  const button = document.getElementById('tmdb-set-title-button');
+  button.disabled = true;
+  button.textContent = 'Setting...';
+  try {
+    const response = await fetch('/api/sessions/' + sessionId + '/reassign-tmdb', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+       body: JSON.stringify({ tmdb_id: candidate.tmdb_id, media_type: candidate.media_type, title: candidate.title, season: candidate.media_type === 'tv' ? document.getElementById('tmdb-season-select').value : null }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      toast(result.error || result.detail || 'Unable to reassign TMDB title', 'error');
+      return;
+    }
+    closeTmdbModal();
+    toast('TMDB title reassigned');
+    loadSession();
+  } catch (error) {
+    toast(error.message || 'Unable to reassign TMDB title', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Set Title';
+  }
+}
+
+function openAbortModal() {
+  document.getElementById('abort-modal').hidden = false;
+}
+
+function closeAbortModal() {
+  document.getElementById('abort-modal').hidden = true;
+}
+
+async function confirmAbortSession() {
+  closeAbortModal();
+  const response = await fetch('/api/sessions/' + sessionId + '/abort', { method: 'POST' });
+  const result = await response.json();
+  if (result.ok) {
+    toast('Session aborted');
+    loadSession();
+  } else {
+    toast(result.error || 'Unable to abort session', 'error');
+  }
+}
+
+async function reviewEpisodes() {
+  const response = await fetch('/api/sessions/' + sessionId + '/episode-options');
+  episodeReviewOptions = await response.json();
+  if (episodeReviewOptions.error) { toast(episodeReviewOptions.error, 'error'); return; }
+  episodeReviewSelections = {};
+  episodeReviewExclusions = Object.fromEntries(
+    episodeReviewOptions.titles.map(title => [title.title_id, Boolean(title.episode_excluded)])
+  );
+  episodeReviewOrder = episodeReviewOptions.titles.map(title => title.title_id);
+  episodeReviewShowExcluded = false;
+  document.getElementById('episode-review-filter').value = '';
+  document.getElementById('episode-review-override-detection').checked = false;
+  document.getElementById('episode-review-all-seasons').checked = false;
+  renderEpisodeReview();
+  document.getElementById('episode-review-modal').hidden = false;
+}
+
+function renderEpisodeReview() {
+   const list = document.getElementById('episode-review-list');
+   const excludedCount = episodeReviewOptions.titles.filter(title => episodeReviewExclusions[title.title_id]).length;
+   const showExcludedButton = document.getElementById('episode-review-show-excluded');
+   if (showExcludedButton) {
+     showExcludedButton.textContent = episodeReviewShowExcluded ? 'Hide excluded' : `Show excluded${excludedCount ? ` (${excludedCount})` : ''}`;
+     showExcludedButton.disabled = excludedCount === 0;
+   }
+   const titlesById = new Map(episodeReviewOptions.titles.map(title => [title.title_id, title]));
+   list.innerHTML = '<div class="episode-review-drop-zone" ondragover="allowEpisodeDrop(event)" ondrop="dropEpisodeAt(event, 0)" tabindex="0"></div>' + episodeReviewOrder.map(titleId => titlesById.get(titleId)).filter(title => title && (
+     episodeReviewShowExcluded || !episodeReviewExclusions[title.title_id]
+   )).map(title => {
+     const candidates = episodeCandidates(title);
+     const filenameMatch = (title.name || '').match(/S(\d{2})E(\d{2})(?:-E(\d{2}))?/i);
+      const currentAssignment = title.current_season && title.current_episode
+        ? `${title.current_season}|${title.current_episode}|${title.current_episode_end || title.current_episode}`
+        : filenameMatch
+          ? `${Number(filenameMatch[1])}|${Number(filenameMatch[2])}|${Number(filenameMatch[3] || filenameMatch[2])}`
+          : '';
+      const currentAssignmentSeason = currentAssignment ? Number(currentAssignment.split('|')[0]) : 0;
+      const overrideDetection = document.getElementById('episode-review-override-detection').checked;
+      const currentAssignmentAllowed = !episodeReviewOptions.default_season
+        || overrideDetection
+        || document.getElementById('episode-review-all-seasons').checked
+        || currentAssignmentSeason === episodeReviewOptions.default_season;
+      const currentAssignmentIsVisible = currentAssignmentAllowed
+        && currentAssignment
+        && candidates.some(candidate => candidate.value === currentAssignment);
+      const selected = episodeReviewSelections[title.title_id]
+        || (currentAssignmentIsVisible ? currentAssignment : '')
+        || candidates[0]?.value
+        || '';
+     if (selected) episodeReviewSelections[title.title_id] = selected;
+     const currentOption = currentAssignmentAllowed && selected && currentAssignment && selected === currentAssignment && !currentAssignmentIsVisible
+       ? `<option value="${selected}" selected>Current selection (outside filter)</option>`
+       : '';
+     const originalName = title.original_name || title.name || 'Title ' + title.title_id;
+     const currentName = title.name && title.name !== originalName ? `<br><small>Current: ${escapeHtml(title.name)}</small>` : '';
+      const excluded = Boolean(episodeReviewExclusions[title.title_id]);
+      const action = excluded
+        ? `<button type="button" class="episode-review-remove" onclick="restoreEpisodeTitle(${title.title_id})" aria-label="Restore episode title" data-tooltip="Restore episode title">&#8617;</button>`
+        : `<button type="button" class="episode-review-remove" onclick="excludeEpisodeTitle(${title.title_id})" aria-label="Exclude from episode naming" data-tooltip="Exclude from episode naming"><img src="/static/trash.svg" alt=""></button>`;
+       const role = title.content_role || 'unknown';
+       const roleConfidence = Math.round((Number(title.content_role_confidence) || 0) * 100);
+       const roleDisplay = roleLabel(role, title.content_role_confidence);
+      const assignmentConfidence = title.assignment_confidence == null ? '' : ` · ${Math.round(Number(title.assignment_confidence) * 100)}% ${escapeHtml(title.assignment_source || 'assignment')}`;
+        return `<div class="episode-review-row${excluded ? ' excluded' : ''}" draggable="true" data-title-id="${title.title_id}" ondragstart="dragEpisodeRow(event)" ondragover="allowEpisodeDrop(event)" ondrop="dropEpisodeRow(event)"><span class="episode-review-number" title="MakeMKV source title ${title.source_title_id ?? 'unknown'}">#${title.title_id}</span><span class="episode-review-name">Original: ${escapeHtml(originalName)}${currentName}<br><small>${Math.round((title.duration_seconds || 0) / 60)} minutes · ${escapeHtml(roleDisplay)} (${roleConfidence}%)${assignmentConfidence}${excluded ? ' · Excluded from episode naming' : ''}</small></span><select class="episode-review-select" data-title-id="${title.title_id}" onchange="rememberEpisodeSelection(this)"${excluded ? ' disabled' : ''}>${currentOption}${candidates.map(candidate => `<option value="${candidate.value}"${candidate.value === selected ? ' selected' : ''}>${escapeHtml(candidate.label)}</option>`).join('')}</select>${action}</div>`;
+   }).join('');
+}
+
+function rememberEpisodeSelection(select) {
+  episodeReviewSelections[select.dataset.titleId] = select.value;
+}
+
+function excludeEpisodeTitle(titleId) {
+  episodeReviewExclusions[titleId] = true;
+  renderEpisodeReview();
+}
+
+function restoreEpisodeTitle(titleId) {
+  episodeReviewExclusions[titleId] = false;
+  const titlesById = new Map(episodeReviewOptions.titles.map(title => [title.title_id, title]));
+  episodeReviewOrder.sort((leftId, rightId) => {
+    const left = titlesById.get(leftId) || {};
+    const right = titlesById.get(rightId) || {};
+    const leftSeason = Number(left.current_season) || 9999;
+    const rightSeason = Number(right.current_season) || 9999;
+    const leftEpisode = Number(left.current_episode) || 9999;
+    const rightEpisode = Number(right.current_episode) || 9999;
+    return leftSeason - rightSeason
+      || leftEpisode - rightEpisode
+      || (Number(left.source_title_id) || 9999) - (Number(right.source_title_id) || 9999);
+  });
+  renderEpisodeReview();
+}
+
+function toggleExcludedEpisodes() {
+  episodeReviewShowExcluded = !episodeReviewShowExcluded;
+  renderEpisodeReview();
+}
+
+function dragEpisodeRow(event) {
+  event.dataTransfer.setData('text/plain', event.currentTarget.dataset.titleId);
+  event.dataTransfer.effectAllowed = 'move';
+}
+
+function allowEpisodeDrop(event) {
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+}
+
+function dropEpisodeRow(event) {
+  event.preventDefault();
+  const sourceId = Number(event.dataTransfer.getData('text/plain'));
+  const targetId = Number(event.currentTarget.dataset.titleId);
+  if (!sourceId || !targetId || sourceId === targetId) return;
+  const sourceIndex = episodeReviewOrder.indexOf(sourceId);
+  const targetIndex = episodeReviewOrder.indexOf(targetId);
+  if (sourceIndex < 0 || targetIndex < 0) return;
+  moveEpisodeRow(sourceIndex, targetIndex);
+}
+
+function dropEpisodeAt(event, targetIndex) {
+  event.preventDefault();
+  const sourceId = Number(event.dataTransfer.getData('text/plain'));
+  const sourceIndex = episodeReviewOrder.indexOf(sourceId);
+  if (sourceIndex < 0) return;
+  moveEpisodeRow(sourceIndex, targetIndex);
+}
+
+function moveEpisodeRow(sourceIndex, targetIndex) {
+  if (sourceIndex === targetIndex) return;
+  const [sourceId] = episodeReviewOrder.splice(sourceIndex, 1);
+  const insertionIndex = targetIndex > sourceIndex ? targetIndex - 1 : targetIndex;
+  episodeReviewOrder.splice(insertionIndex, 0, sourceId);
+  renderEpisodeReview();
+}
+
+function closeEpisodeReview() { document.getElementById('episode-review-modal').hidden = true; }
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+function episodeCandidates(title) {
+  const duration = title.duration_seconds || 0;
+  const candidates = [];
+  const overrideDetection = document.getElementById('episode-review-override-detection').checked;
+  const showAllSeasons = document.getElementById('episode-review-all-seasons').checked;
+  const filter = document.getElementById('episode-review-filter').value.trim().toUpperCase();
+  const seasons = overrideDetection || showAllSeasons || !episodeReviewOptions.default_season
+    ? episodeReviewOptions.seasons
+    : episodeReviewOptions.seasons.filter(season => season.season_number === episodeReviewOptions.default_season);
+  seasons.forEach(season => {
+    season.episodes.forEach((episode, index) => {
+      for (const span of [1, 2]) {
+        const block = season.episodes.slice(index, index + span);
+        if (block.length !== span) continue;
+        const expected = block.reduce((total, item) => total + (item.runtime || 0) * 60, 0);
+        const difference = Math.abs(duration - expected);
+        // Keep the review list aligned with the backend's most permissive
+        // runtime matching policy instead of showing every adjacent pair.
+        if (!overrideDetection && duration && difference > Math.max(90, expected * 0.45)) continue;
+        const end = block[block.length - 1].episode_number;
+        candidates.push({
+          value: `${season.season_number}|${episode.episode_number}|${end}`,
+          season: season.season_number,
+          episode: episode.episode_number,
+          episodeEnd: end,
+          label: `S${String(season.season_number).padStart(2, '0')}E${String(episode.episode_number).padStart(2, '0')}${span === 2 ? '-E' + String(end).padStart(2, '0') : ''} - ${block.map(item => item.name || 'Untitled').join(' + ')} (${Math.round(expected / 60)}m${duration ? ', diff ' + Math.round(difference / 60) + 'm' : ''})`,
+          difference,
+        });
+      }
+    });
+  });
+  candidates.sort((a, b) => a.season - b.season || a.episode - b.episode || a.episodeEnd - b.episodeEnd);
+  return filter ? candidates.filter(candidate => candidate.label.toUpperCase().startsWith(filter)) : candidates;
+}
+
+async function applyEpisodeReview() {
+  const applyButton = document.querySelector('#episode-review-modal .modal-actions .btn-primary');
+  if (applyButton) applyButton.disabled = true;
+  try {
+    const excluded_title_ids = episodeReviewOptions.titles
+      .filter(title => episodeReviewExclusions[title.title_id])
+      .map(title => Number(title.title_id));
+    const assignments = episodeReviewOptions.titles
+      .filter(title => !episodeReviewExclusions[title.title_id])
+      .map(title => {
+      const value = episodeReviewSelections[title.title_id];
+      if (!value) throw new Error(`No episode candidate selected for title ${title.title_id}`);
+      const [season, episode, episode_end] = value.split('|').map(Number);
+      if (!season || !episode || !episode_end) throw new Error(`Invalid episode candidate for title ${title.title_id}`);
+      return { title_id: Number(title.title_id), season, episode, episode_end };
+    });
+    const response = await fetch('/api/sessions/' + sessionId + '/episode-review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        assignments,
+        excluded_title_ids,
+        override_detection: document.getElementById('episode-review-override-detection').checked,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to apply episode assignments');
+    closeEpisodeReview();
+    toast('Episode assignments applied');
+    loadSession();
+  } catch (error) {
+    toast(error.message || 'Unable to apply episode assignments', 'error');
+  } finally {
+    if (applyButton) applyButton.disabled = false;
+  }
+}
+
+async function loadSession() {
+  const res = await fetch('/api/sessions/' + sessionId);
+  if (!res.ok) { document.getElementById('session-header').innerHTML = '<h2>Session not found</h2>'; return; }
+  const data = await res.json();
+  sessionData = data;
+
+  document.getElementById('session-header').innerHTML = `
+    <div class="session-identity">
+      ${data.poster_url ? (data.tmdb_url ? `<a href="${data.tmdb_url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${data.disc_title || 'title'} on TMDB"><img class="session-poster" src="${data.poster_url}" alt="TMDB poster for ${data.disc_title || 'disc'}"></a>` : `<img class="session-poster" src="${data.poster_url}" alt="TMDB poster for ${data.disc_title || 'disc'}">`) : ''}
+      <div>
+        <h2 style="font-size: 20px;">${data.disc_title || 'Scanning...'} <span class="badge ${badgeClass(displayState(data.state))}" style="margin-left: 8px;">${displayState(data.state)}</span></h2>
+        <div style="color: var(--text-dim); font-size: 13px; margin-top: 4px;">${data.drive_device || ''} &middot; ${data.id}</div>
+      </div>
+     </div>
+     <div style="margin-top: 8px;">
+         ${data.tmdb_configured ? '<button class="btn btn-sm btn-primary" onclick="openTmdbModal()">Change TMDB title</button>' : ''}
+         ${data.tmdb_configured ? '<button class="btn btn-sm" onclick="openMetadataRanking()">Review metadata ranking</button>' : ''}
+        ${data.media_type === 'tv' && data.tmdb_id && data.titles?.some(t => t.filename) ? `<button class="btn btn-sm" onclick="reviewEpisodes()">Review episodes</button>` : ''}
+         ${data.llm_enabled && !data.can_abort ? `<button id="session-summary-btn" class="btn btn-sm" onclick="getSummary()" ${summaryInProgress ? 'disabled' : ''}>${summaryInProgress ? 'Generating Summary...' : 'Get Session Summary'}</button>` : ''}
+        ${data.can_abort ? `<button id="why-waiting-btn" class="btn btn-sm" onclick="whyWaiting()" ${whyWaitingInProgress ? 'disabled' : ''}>${whyWaitingInProgress ? 'Checking...' : 'Why Waiting?'}</button>` : ''}
+     </div>`;
+   document.getElementById('title-card-actions').innerHTML = data.can_abort
+     ? `<button class="btn btn-sm btn-primary" onclick="openAbortModal()">Abort session</button>`
+     : '';
+
+  const titlesEl = document.getElementById('titles-table');
+  if (!data.titles || data.titles.length === 0) {
+    titlesEl.innerHTML = '<div class="empty">No titles found yet.</div>';
+   } else {
+     data.titles.forEach(t => {
+       if (['published', 'failed', 'transcode_failed'].includes(t.state)) publishInProgress.delete(t.id);
+     });
+     titlesEl.innerHTML = `<table>
+       <thead><tr><th>#</th><th>Name</th><th>Role</th><th>Duration</th><th>Size</th><th>State</th><th>Remaining</th><th>Actions</th></tr></thead>
+       <tbody>${data.titles.map(t => `<tr class="title-row" onclick="showTitle(${t.id})">
+         <td>${t.id}</td>
+         <td>${t.name || 'Unknown'}</td>
+          <td><span class="badge ${roleBadgeClass(t.content_role)}">${roleLabel(t.content_role, t.content_role_confidence)}</span></td>
+         <td>${t.duration_text || '-'}</td>
+        <td>${t.size_text || '-'}</td>
+          <td><span class="badge ${badgeClass(t.state, t.error || '')}">${t.state}</span></td>
+         <td>${operationProgress(t)}</td>
+         <td onclick="event.stopPropagation()"><div class="title-actions">
+              ${data.can_rip && (t.state === 'failed' || (t.state === 'deleted' && !t.filename) || (t.state === 'ripped' && !t.filename) || t.state === 'skipped') ? `<button class="btn btn-sm btn-primary" onclick="ripTitle(${t.id})">Rip</button>` : ''}
+           ${t.state === 'ripped' ? `<button class="btn btn-sm" onclick="verifyTitle(${t.id})">Verify</button>` : ''}
+           ${t.state === 'verified' ? `<button class="btn btn-sm" onclick="identifyTitle(${t.id})">Identify</button>` : ''}
+             ${['ripped', 'verified', 'identified', 'deleted', 'transcode_failed'].includes(t.state) && t.filename ? `<button class="btn btn-sm" onclick="transcodeTitle(${t.id})">Transcode</button>` : ''}
+              ${(t.state === 'transcoded' || t.state === 'publishing' || publishInProgress.has(t.id)) ? `<button class="btn btn-sm btn-primary publish-button" onclick="publishTitle(${t.id}, this)"${t.state === 'publishing' || publishInProgress.has(t.id) ? ' disabled aria-busy="true"' : ''}>${t.state === 'publishing' || publishInProgress.has(t.id) ? 'Publishing...' : 'Publish'}</button>${t.state === 'transcoded' && !publishInProgress.has(t.id) ? `<button class="btn btn-sm icon-btn" onclick="previewTitle(${t.id}, '${escapeHtml(t.name || 'Title ' + t.id).replace(/'/g, "\\'")}')" aria-label="Play preview" data-tooltip="Play preview"><img src="/static/play.svg" alt=""></button><button class="btn btn-sm icon-btn delete-transcode-button" onclick="deleteTranscode(${t.id})" aria-label="Delete unpublished transcode" data-tooltip="Delete unpublished transcode"><img src="/static/trash.svg" alt=""></button>` : ''}` : ''}
+             ${data.llm_enabled && canExplainTitle(t) ? `<button class="btn btn-sm btn-explain" onclick="explainTitle(this, ${t.id}, '${t.state}', '${t.error ? t.error.replace(/'/g, "\\'").replace(/"/g, '&quot;') : ''}')">${explanationInProgress.has(t.id) ? 'Thinking...' : 'Explain'}</button>` : ''}
+         </div>
+         </td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  const evtEl = document.getElementById('event-log');
+  if (data.events && data.events.length > 0) {
+    evtEl.innerHTML = data.events.map(e => `<div class="event-item">
+      <span class="time">${e.created_at ? new Date(e.created_at).toLocaleTimeString() : ''}</span>
+      <span class="type">${e.event_type}</span>
+       <span class="message">${e.message}${e.details ? `<small style="color: var(--text-dim); display: block; margin-top: 3px; overflow-wrap: anywhere;">${e.details}</small>` : ''}</span>
+    </div>`).join('');
+  }
+}
+
+async function showTitle(titleId) {
+  const res = await fetch(`/api/titles/${sessionId}/${titleId}`);
+  const data = await res.json();
+  const el = document.getElementById('title-detail');
+  const content = document.getElementById('detail-content');
+  el.style.display = 'block';
+
+  const t = data.title;
+  document.getElementById('detail-title').textContent = t.name || 'Title ' + t.id;
+
+  let html = `<dl class="detail-grid">
+    <dt>State</dt><dd><span class="badge ${badgeClass(t.state, t.error || '')}">${t.state}</span></dd>
+    <dt>Source title</dt><dd>${t.source_title_id ?? '-'}</dd>
+    <dt>Chapters</dt><dd>${t.chapters || '-'}</dd>
+    <dt>Playlist</dt><dd>${escapeHtml(t.playlist || '-')}</dd>
+    <dt>Segments</dt><dd>${t.segment_count ? `${t.segment_count}: ${escapeHtml(t.segments || '-')}` : '-'}</dd>
+    <dt>Duration</dt><dd>${t.duration_text || '-'}</dd>
+     <dt>Size</dt><dd>${t.size_text || '-'}</dd>
+      <dt>Content role</dt><dd><span class="badge ${roleBadgeClass(t.content_role)}">${roleLabel(t.content_role, t.content_role_confidence)}</span> ${Math.round((t.content_role_confidence || 0) * 100)}%</dd>
+    <dt>File</dt><dd style="word-break: break-all; font-size: 12px;">${t.filename || '-'}</dd>
+    <dt>Attempts</dt><dd>${t.rip_attempts}</dd>
+    <dt>Subtitle streams</dt><dd>${t.subtitle_streams?.length ? t.subtitle_streams.map(stream => escapeHtml([stream.language, stream.codec, stream.title].filter(Boolean).join(' · '))).join('<br>') : 'None detected'}</dd>
+    ${t.error ? `<dt>${t.state === 'skipped' ? 'Skip reason' : 'Error'}</dt><dd${t.state === 'skipped' ? '' : ' style="color: var(--red);"'}>${t.error}</dd>` : ''}
+  </dl>`;
+
+  if (data.media) {
+    const m = data.media;
+    html += `<h3 style="margin-top: 16px; margin-bottom: 8px; font-size: 14px;">Media Info</h3>
+    <dl class="detail-grid">
+      <dt>Container</dt><dd>${m.container_format || '-'}</dd>
+      <dt>Video</dt><dd>${m.video_codec || '-'} ${m.video_profile || ''}</dd>
+      <dt>Resolution</dt><dd>${m.video_width && m.video_height ? m.video_width + 'x' + m.video_height : '-'}</dd>
+      <dt>Scan</dt><dd>${m.video_scan_type || '-'}</dd>
+      <dt>Audio</dt><dd>${m.audio_codec || '-'} ${m.audio_channels || ''}ch</dd>
+      <dt>Frames</dt><dd>${m.frame_count || '-'}</dd>
+      <dt>MD5</dt><dd style="word-break: break-all; font-size: 11px;">${m.md5_hash || '-'}</dd>
+    </dl>`;
+  }
+
+  if (data.metadata) {
+    const mt = data.metadata;
+    html += `<h3 style="margin-top: 16px; margin-bottom: 8px; font-size: 14px;">Metadata</h3>
+    <dl class="detail-grid">
+      <dt>Show</dt><dd>${mt.show_name || '-'}</dd>
+      <dt>Movie</dt><dd>${mt.movie_title || '-'}</dd>
+      <dt>Year</dt><dd>${mt.year || '-'}</dd>
+      <dt>Season</dt><dd>${mt.season || '-'}</dd>
+      <dt>Episode</dt><dd>${mt.episode || '-'}</dd>
+       <dt>TMDB</dt><dd>${mt.tmdb_id || '-'}</dd>
+       <dt>Confidence</dt><dd>${mt.confidence ? (mt.confidence * 100).toFixed(0) + '%' : '-'}</dd>
+       <dt>Status</dt><dd>${mt.confirmed ? 'Confirmed manually' : (mt.confidence >= 0.85 ? 'Auto-identified' : 'Review required')}</dd>
+       <dt>Evidence</dt><dd><code style="font-size: 11px; white-space: pre-wrap;">${escapeHtml(JSON.stringify(mt.evidence || {}, null, 2))}</code></dd>
+     </dl>`;
+  }
+
+  content.innerHTML = html;
+}
+
+async function ripTitle(id) {
+  await fetch(`/api/sessions/${sessionId}/rip/${id}`, { method: 'POST' });
+  toast('Rip started');
+  loadSession();
+}
+async function verifyTitle(id) {
+  await fetch(`/api/sessions/${sessionId}/verify/${id}`, { method: 'POST' });
+  toast('Verification started');
+  loadSession();
+}
+async function identifyTitle(id) {
+  await fetch(`/api/sessions/${sessionId}/identify/${id}`, { method: 'POST' });
+  toast('Identification started');
+  loadSession();
+}
+async function transcodeTitle(id) {
+  await fetch(`/api/titles/${id}/transcode`, { method: 'POST' });
+  toast('Transcode queued');
+  loadSession();
+}
+async function publishTitle(id, button) {
+  if (button?.disabled) return;
+  publishInProgress.add(id);
+  if (button) {
+    button.parentElement?.querySelector('.icon-btn')?.remove();
+    button.disabled = true;
+    button.textContent = 'Publishing...';
+    button.setAttribute('aria-busy', 'true');
+  }
+  try {
+    const response = await fetch(`/api/titles/${id}/publish`, { method: 'POST' });
+    if (!response.ok) throw new Error('Unable to start publishing');
+    toast('Publishing started');
+    // The API queues the background task; polling will redraw the committed state.
+  } catch (error) {
+    if (button) {
+      publishInProgress.delete(id);
+      button.disabled = false;
+      button.textContent = 'Publish';
+      button.removeAttribute('aria-busy');
+    }
+    toast(error.message || 'Unable to start publishing', 'error');
+  }
+}
+
+async function deleteTranscode(id) {
+  pendingDeleteTranscodeId = id;
+  document.getElementById('delete-transcode-modal').hidden = false;
+}
+
+function closeDeleteTranscodeModal() {
+  pendingDeleteTranscodeId = null;
+  document.getElementById('delete-transcode-modal').hidden = true;
+}
+
+async function confirmDeleteTranscode() {
+  const id = pendingDeleteTranscodeId;
+  if (!id) return;
+  const button = document.getElementById('confirm-delete-transcode-button');
+  button.disabled = true;
+  button.textContent = 'Deleting...';
+  try {
+    const response = await fetch(`/api/titles/${id}/transcode`, { method: 'DELETE' });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.detail || result.message || 'Unable to delete transcode');
+    closeDeleteTranscodeModal();
+    toast('Unpublished transcode deleted');
+    document.getElementById('title-detail').style.display = 'none';
+    loadSession();
+  } catch (error) {
+    toast(error.message || 'Unable to delete transcode', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Delete transcode';
+  }
+}
+
+function previewTitle(id, title) {
+  const modal = document.getElementById('preview-modal');
+  const video = document.getElementById('preview-video');
+  pendingPreviewSeek = null;
+  document.getElementById('preview-title').textContent = title;
+  document.getElementById('preview-speed').value = '1';
+  video.playbackRate = 1;
+  video.src = `/api/sessions/${sessionId}/titles/${id}/preview`;
+  modal.hidden = false;
+  video.play().catch(() => {});
+}
+
+function closePreview() {
+  const video = document.getElementById('preview-video');
+  pendingPreviewSeek = null;
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  document.getElementById('preview-modal').hidden = true;
+}
+
+function seekPreview(seconds) {
+  const video = document.getElementById('preview-video');
+  const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+  const target = Math.max(0, (pendingPreviewSeek ?? currentTime) + seconds);
+  pendingPreviewSeek = target;
+  applyPendingPreviewSeek();
+}
+
+function applyPendingPreviewSeek() {
+  const video = document.getElementById('preview-video');
+  if (pendingPreviewSeek === null || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+  const seekableEnd = video.seekable.length
+    ? video.seekable.end(video.seekable.length - 1)
+    : null;
+  const upperBound = duration ?? (Number.isFinite(seekableEnd) && seekableEnd > 0 ? seekableEnd : null);
+  if (upperBound === null) return;
+
+  video.currentTime = Math.min(pendingPreviewSeek, upperBound);
+  pendingPreviewSeek = null;
+}
+
+const previewVideo = document.getElementById('preview-video');
+['loadedmetadata', 'durationchange', 'progress', 'canplay'].forEach(event =>
+  previewVideo.addEventListener(event, applyPendingPreviewSeek)
+);
+
+function setPreviewSpeed(speed) {
+  document.getElementById('preview-video').playbackRate = Number(speed) || 1;
+}
+
+document.addEventListener('keydown', event => {
+  const modal = document.getElementById('preview-modal');
+  if (!modal || modal.hidden || ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target?.tagName)) return;
+  const seekBy = {
+    ArrowLeft: -10,
+    ArrowRight: 10,
+    ArrowUp: -30,
+    ArrowDown: 30,
+  }[event.key];
+  if (seekBy === undefined) return;
+  event.preventDefault();
+  seekPreview(seekBy);
+});
+
+function showLlmExplanation(content) {
+  const el = document.getElementById('llm-explanation');
+  document.getElementById('llm-explanation-content').textContent = content;
+  el.style.display = 'block';
+}
+
+function operationProgress(title) {
+  const state = title.state;
+  const operation = ['transcoding', 'transcode_failed', 'transcoded', 'publishing', 'published', 'complete'].includes(state)
+    ? 'transcode'
+    : state === 'ripping' || state === 'failed'
+      ? 'rip'
+      : title.progress?.operation || 'rip';
+  const active = operation === 'rip' ? state === 'ripping' : state === 'transcoding';
+  const complete = operation === 'rip'
+    ? ['ripped', 'verified', 'identifying', 'identified', 'transcoding', 'transcoded', 'publishing', 'published', 'complete'].includes(state)
+    : ['transcoded', 'publishing', 'published', 'complete'].includes(state);
+   const failed = operation === 'rip'
+     ? state === 'failed'
+     : state === 'transcode_failed';
+   const progress = title.progress && title.progress.operation === operation ? title.progress : null;
+   if (operation === 'transcode' && progress?.status === 'queued') return '<span class="operation-progress-label transcode">Queued</span>';
+   if (active) {
+    if (!progress || !progress.percent) return `<span class="operation-progress-label ${operation}">Calculating...</span>`;
+    const percent = Math.max(0, Math.min(100, Number(progress.percent)));
+    const eta = progress.eta_seconds == null ? 'Calculating...' : formatOperationTime(progress.eta_seconds) + ' remaining';
+    return `<div class="operation-progress"><div class="operation-progress-bar"><div class="operation-progress-fill ${operation}" style="width:${percent}%"></div></div><span class="operation-progress-label ${operation}">${percent.toFixed(0)}% · ${eta}</span></div>`;
+  }
+  if (complete) return `<span class="operation-progress-label ${operation}">Complete</span>`;
+  if (failed) return '<span class="operation-progress-label">-</span>';
+  return '<span class="operation-progress-label">-</span>';
+}
+
+function canExplainTitle(title) {
+  return Boolean(title.error) && !['verified', 'identified', 'transcoded', 'published', 'complete'].includes(title.state);
+}
+
+function formatOperationTime(seconds) {
+  const value = Math.max(0, Number(seconds) || 0);
+  const minutes = Math.floor(value / 60);
+  const remaining = Math.floor(value % 60);
+  return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`;
+}
+
+async function explainError(titleId, errorMsg, button) {
+  if (!errorMsg) {
+    toast('No error message to explain', 'error');
+    return;
+  }
+  if (explanationInProgress.has(titleId)) return;
+  explanationInProgress.add(titleId);
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Thinking...';
+  }
+  toast('Asking LLM for explanation...', 'success');
+  try {
+    const res = await fetch('/api/llm/explain-error', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: { error_message: errorMsg, error_context: { title_id: titleId, session_id: sessionId } } })
+    });
+    const data = await res.json();
+    if (data.error) {
+      toast(data.error, 'error');
+    } else {
+      const text = data.explanation || data.raw || 'No explanation available';
+      showLlmExplanation(text);
+    }
+  } catch (e) {
+    toast('Failed to get explanation', 'error');
+  } finally {
+    explanationInProgress.delete(titleId);
+    if (button) {
+      button.disabled = false;
+      button.textContent = 'Explain';
+    }
+  }
+}
+
+function explainTitle(button, titleId, state, message) {
+  if (state === 'skipped') {
+    if (message === 'compilation of episode-length titles') {
+      message = 'This title is a compilation of all episode-length titles on the disc.';
+    }
+    showLlmExplanation(message);
+    return;
+  }
+  explainError(titleId, message, button);
+}
+
+async function getSummary() {
+  if (summaryInProgress) return;
+  summaryInProgress = true;
+  const button = document.getElementById('session-summary-btn');
+  if (button) { button.disabled = true; button.textContent = 'Generating Summary...'; }
+  toast('Generating session summary...', 'success');
+  try {
+    const res = await fetch('/api/llm/summarize-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: { session_id: sessionId } })
+    });
+    const data = await res.json();
+    if (data.error) {
+      toast(data.error, 'error');
+    } else {
+      const text = data.summary || data.raw || 'No summary available';
+      showLlmExplanation(text);
+    }
+  } catch (e) {
+    toast('Failed to generate summary', 'error');
+  } finally {
+    summaryInProgress = false;
+    const currentButton = document.getElementById('session-summary-btn');
+    if (currentButton) { currentButton.disabled = false; currentButton.textContent = 'Get Session Summary'; }
+  }
+}
+
+async function whyWaiting() {
+  if (whyWaitingInProgress) return;
+  whyWaitingInProgress = true;
+  const button = document.getElementById('why-waiting-btn');
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Checking...';
+  }
+  toast('Checking why this is waiting...', 'success');
+  try {
+    const res = await fetch('/api/llm/why-waiting', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: { session_id: sessionId, item_name: sessionData?.disc_title || sessionId, current_state: sessionData?.state || 'unknown', drive_device: sessionData?.drive_device || '', titles: sessionData?.titles?.map(t => ({ name: t.name, state: t.state })) || [] } })
+    });
+    const data = await res.json();
+    if (data.error) {
+      toast(data.error, 'error');
+    } else {
+      const text = data.explanation || data.raw || 'No explanation available';
+      showLlmExplanation(text);
+    }
+  } catch (e) {
+    toast('Failed to check waiting status', 'error');
+  } finally {
+    whyWaitingInProgress = false;
+    const currentButton = document.getElementById('why-waiting-btn');
+    if (currentButton) {
+      currentButton.disabled = false;
+      currentButton.textContent = 'Why Waiting?';
+    }
+  }
+}
+
+loadSession();
+window.addEventListener('discfoundry-event', () => loadSession());
+setInterval(loadSession, 5000);
+</script>
+{% endblock %}
